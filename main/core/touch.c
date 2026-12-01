@@ -14,6 +14,19 @@ bool cp_touch_configure(cp_touch *t,int32_t dw,int32_t dh,uint16_t vw,uint16_t v
                   .report_width=vw,.report_height=(uint16_t)((uint32_t)vw*ah/aw)};
     return true;
 }
+bool cp_touch_configure_ppa(cp_touch *t,int32_t dw,int32_t dh,uint16_t vw,uint16_t vh,uint32_t aw,uint32_t ah,uint16_t *sx,uint16_t *sy)
+{
+    if(!t || !sx || !sy || t->pressed) return false;
+    cp_touch fitted={0};
+    if(!cp_touch_configure(&fitted,dw,dh,vw,vh,aw,ah)) return false;
+    const uint64_t qx=(uint64_t)fitted.width*16/vw,qy=(uint64_t)fitted.height*16/vh;
+    if(!qx || !qy || qx>=256*16 || qy>=256*16) return false;
+    fitted.width=(int32_t)(vw*qx/16); fitted.height=(int32_t)(vh*qy/16);
+    if(!fitted.width || !fitted.height) return false;
+    fitted.x=(dw-fitted.width)/2; fitted.y=(dh-fitted.height)/2;
+    *t=fitted; *sx=(uint16_t)qx; *sy=(uint16_t)qy;
+    return true;
+}
 cp_touch_event cp_touch_cancel(cp_touch *t)
 {
     if(!t || !t->pressed) return (cp_touch_event){0};

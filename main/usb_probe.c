@@ -5,7 +5,7 @@
 #include "usbmux.h"
 #include "ncm_host.h"
 #include "core/ncm_descriptor.h"
-#include "bsp/m5stack_tab5.h"
+#include "bsp/sila_p4c5.h"
 #include "usb_config_scan.h"
 #include "esp_timer.h"
 #include "esp_system.h"
@@ -33,6 +33,7 @@ static atomic_int network_interface=-1;
 static unsigned mode_requests,config_restarts;
 static int64_t last_enumeration_at;
 static int64_t power_restore_at;
+static bool root_port_cycle;
 static atomic_uint probe_heartbeat_ms;
 static atomic_uint recovery_started_ms;
 static int64_t pairing_idle_since;
@@ -63,12 +64,18 @@ static void usb_guard_task(void *arg)
 static void begin_power_cycle(void)
 {
     atomic_store(&recovery_started_ms,usb_now_ms());
-    /* Toggle the board's actual USB-A 5 V supply. Keep the host root port in its
-     * normal state so its disconnect/recycle ISR owns the HCD transition. */
+    /* Sila has no controllable VBUS switch. The public host API generates the
+     * disconnect events and owns endpoint teardown; never synthesize DEV_GONE. */
     esp_err_t rc=bsp_feature_enable(BSP_FEATURE_USB,false);
-    if(rc!=ESP_OK) { ESP_LOGE(TAG,"USB VBUS off failed: %s",esp_err_to_name(rc)); return; }
+    root_port_cycle=rc==ESP_ERR_NOT_SUPPORTED;
+    if(root_port_cycle) rc=usb_host_lib_set_root_port_power(false);
+    if(rc!=ESP_OK) {
+        atomic_store(&recovery_started_ms,0);
+        ESP_LOGE(TAG,"USB reconnect failed: %s; unplug and reconnect the phone",esp_err_to_name(rc));
+        return;
+    }
     power_restore_at=esp_timer_get_time()+500000;
-    ESP_LOGW(TAG,"USB VBUS off; waiting for DEV_GONE before endpoint cleanup");
+    ESP_LOGW(TAG,"USB %s disabled; waiting for DEV_GONE before endpoint cleanup",root_port_cycle?"root port":"VBUS");
 }
 
 int tab5_usb_ncm_interface(void) { return atomic_load(&network_interface); }
@@ -180,9 +187,13 @@ void usb_probe_task(void *arg)
         if(power_restore_at && esp_timer_get_time()>=power_restore_at) {
             bool closed=true;for(unsigned a=1;a<128;++a) if(devices[a]) closed=false;
             if(closed) {
-                ESP_ERROR_CHECK(bsp_feature_enable(BSP_FEATURE_USB,true));
+                esp_err_t rc=root_port_cycle?usb_host_lib_set_root_port_power(true):bsp_feature_enable(BSP_FEATURE_USB,true);
+                if(rc!=ESP_OK) {
+                    ESP_LOGE(TAG,"USB restore failed: %s",esp_err_to_name(rc));
+                    continue;
+                }
                 power_restore_at=0; atomic_store(&recovery_started_ms,0);
-                ESP_LOGI(TAG,"USB VBUS restored; ready for re-enumeration");
+                ESP_LOGI(TAG,"USB %s restored; ready for re-enumeration",root_port_cycle?"root port":"VBUS");
             }
         }
         if (esp_timer_get_time() >= status_at) {

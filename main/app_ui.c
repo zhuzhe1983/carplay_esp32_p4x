@@ -1,5 +1,5 @@
 #include "app_ui.h"
-#include "bsp/m5stack_tab5.h"
+#include "bsp/sila_p4c5.h"
 #include "carplay_video_profile.h"
 #include "driver/ppa.h"
 #include "esp_cache.h"
@@ -41,6 +41,7 @@ static bool video_visible;
 static bool ready;
 static int width,height;
 static cp_touch touch;
+static uint16_t scale_x_q4,scale_y_q4;
 static tab5_touch_sink sink;
 static void *sink_context;
 /* Local settings page, opened from the CarPlay "Tab5 设置" icon (requestUI).
@@ -126,7 +127,7 @@ static void pair_refresh(void)
         const bool stuck=pair_wait_at && esp_timer_get_time()-pair_wait_at>15000000;
         lv_label_set_text(pair_condition,stuck?"Connection not closed. Restart Tab5 and try again.":
                           closing?"Finishing the connection. Please wait...":
-                          "Unplug your iPhone from USB-A first.");
+                          "Unplug your iPhone first.");
         lv_obj_set_style_text_color(pair_condition,lv_color_hex(UI_ERROR),0);
     }
 }
@@ -203,7 +204,7 @@ static void build_pairing(lv_obj_t *screen)
     lv_obj_set_style_text_color(heading,lv_color_hex(UI_TEXT),0);
     lv_obj_t *body=lv_label_create(dialog);
     lv_obj_set_width(body,lv_pct(100)); lv_obj_set_pos(body,0,64);
-    lv_label_set_text(body,"Remove all phone trust records saved on Tab5.\nYour iPhone will need to trust Tab5 again.\nVolume and brightness settings are kept.");
+    lv_label_set_text(body,"Remove all phone trust records saved on Sila.\nYour iPhone will need to trust Sila again.\nVolume and brightness settings are kept.");
     lv_obj_set_style_text_font(body,&lv_font_montserrat_28,0);
     lv_obj_set_style_text_color(body,lv_color_hex(UI_MUTED),0);
     pair_condition=lv_label_create(dialog);
@@ -315,14 +316,14 @@ static void build_settings(lv_obj_t *screen,int volume,int brightness)
     lv_obj_set_style_bg_opa(settings,LV_OPA_COVER,0);
     lv_obj_add_flag(settings,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(settings,LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_t *heading=lv_label_create(settings); lv_label_set_text(heading,"Tab5 Settings");
+    lv_obj_t *heading=lv_label_create(settings); lv_label_set_text(heading,"Sila Settings");
     lv_obj_set_style_text_color(heading,lv_color_hex(UI_ACCENT),0);
     lv_obj_set_style_text_font(heading,&lv_font_montserrat_40,0);
-    lv_obj_set_pos(heading,96,64);
-    settings_row(settings,"Volume",200,volume,0,&volume_value,true);
-    settings_row(settings,"Brightness",360,brightness,BRIGHTNESS_MIN,&brightness_value,false);
+    lv_obj_set_pos(heading,64,24);
+    settings_row(settings,"Volume",104,volume,0,&volume_value,true);
+    settings_row(settings,"Brightness",228,brightness,BRIGHTNESS_MIN,&brightness_value,false);
     lv_obj_t *back=lv_button_create(settings);
-    lv_obj_set_size(back,360,88); lv_obj_align(back,LV_ALIGN_BOTTOM_MID,0,-64);
+    lv_obj_set_size(back,360,64); lv_obj_align(back,LV_ALIGN_BOTTOM_MID,0,-24);
     lv_obj_set_style_bg_color(back,lv_color_hex(UI_ACCENT),0);
     lv_obj_t *text=lv_label_create(back); lv_label_set_text(text,LV_SYMBOL_LEFT "  Back to CarPlay");
     lv_obj_set_style_text_color(text,lv_color_hex(UI_BG),0);
@@ -350,14 +351,15 @@ esp_err_t tab5_ui_init(void)
     if(!bsp_display_lock(1000)) return ESP_ERR_TIMEOUT;
     bsp_display_rotate(display,LV_DISPLAY_ROTATION_90);
     /* CarPlay scrolling follows the touch reports, so read faster than LVGL's 33 ms. */
-    lv_timer_set_period(lv_indev_get_read_timer(bsp_display_get_input_dev()),TOUCH_READ_MS);
+    lv_indev_t *input=bsp_display_get_input_dev();
+    if(input && lv_indev_get_read_timer(input)) lv_timer_set_period(lv_indev_get_read_timer(input),TOUCH_READ_MS);
     width=lv_display_get_horizontal_resolution(display); height=lv_display_get_vertical_resolution(display);
     lv_obj_t *screen=lv_screen_active();
     lv_obj_set_style_bg_color(screen,lv_color_hex(UI_BG),0);
-    brand=label(screen,"Tab5 / CarPlay",48,UI_ACCENT);
+    brand=label(screen,"Sila / CarPlay",32,UI_ACCENT);
     title=label(screen,"Connect your iPhone",height/2-64,UI_TEXT);
     lv_obj_set_style_text_font(title,&lv_font_montserrat_40,0);
-    detail=label(screen,"Connect an unlocked iPhone to the USB-A port.",height/2,UI_MUTED);
+    detail=label(screen,"Connect an unlocked iPhone via the powered USB host port.",height/2,UI_MUTED);
     mode=label(screen,"",height-64,UI_MUTED);
     lv_label_set_text_fmt(mode,"v%s",esp_app_get_description()->version);
     lv_obj_set_style_bg_color(mode,lv_color_hex(UI_BG),0);
@@ -409,7 +411,7 @@ static void enter_video(void)
 }
 static void clear_framebuffers(void)
 {
-    const size_t size=(size_t)width*height*2;
+    const size_t size=(size_t)width*height*BSP_LCD_BYTES_PER_PIXEL;
     for(unsigned i=0;i<2;++i) {
         memset(framebuffers[i],0,size);
         esp_cache_msync(framebuffers[i],size,ESP_CACHE_MSYNC_FLAG_DIR_C2M|ESP_CACHE_MSYNC_FLAG_UNALIGNED);
@@ -421,7 +423,7 @@ void tab5_ui_status(cp_stage stage,cp_error error)
     ui_stage=stage;
     const char *hint="Preparing the connection.";
     switch(stage) {
-    case CP_DETACHED: hint="Connect an unlocked iPhone to the USB-A port."; break;
+    case CP_DETACHED: hint="Connect an unlocked iPhone via the powered USB host port."; break;
     case CP_TRUST_PENDING: hint="Confirm Trust on your iPhone when prompted."; break;
     case CP_LOCKDOWN: hint="Phone paired. Preparing CarPlay authentication."; break;
     case CP_AUTHENTICATING: hint="Checking accessory authentication."; break;
@@ -457,12 +459,13 @@ bool tab5_ui_frame(const uint8_t *data,unsigned frame_width,unsigned frame_heigh
     if(resized) {
         deliver(cp_touch_cancel(&touch));
         const carplay_video_profile_t *profile=carplay_video_profile_current();
-        if(!cp_touch_configure(&touch,width,height,frame_width,frame_height,profile->aspect_width,profile->aspect_height)) { bsp_display_unlock(); return false; }
+        if(!cp_touch_configure_ppa(&touch,width,height,frame_width,frame_height,profile->aspect_width,profile->aspect_height,&scale_x_q4,&scale_y_q4)) { bsp_display_unlock(); return false; }
     }
     if(settings_open || pair_dialog_open || pair_busy) { bsp_display_unlock(); return true; }
     const bool entering=!video_visible;
     enter_video();
     const cp_touch area=touch;
+    const uint16_t sx=scale_x_q4,sy=scale_y_q4;
     bsp_display_unlock();
     if(entering || resized) clear_framebuffers();
     /* ROTATION_90 maps landscape (x,y) to panel (y,1279-x), as LVGL's flush does.
@@ -470,10 +473,10 @@ bool tab5_ui_frame(const uint8_t *data,unsigned frame_width,unsigned frame_heigh
     const ppa_srm_oper_config_t operation={
         .in={.buffer=data,.pic_w=frame_width,.pic_h=frame_height,.block_w=frame_width,.block_h=frame_height,
              .srm_cm=PPA_SRM_COLOR_MODE_YUV420,.yuv_range=PPA_COLOR_RANGE_LIMIT,.yuv_std=PPA_COLOR_CONV_STD_RGB_YUV_BT601},
-        .out={.buffer=framebuffers[hidden_buffer],.buffer_size=(size_t)width*height*2,.pic_w=(uint32_t)height,.pic_h=(uint32_t)width,
-              .block_offset_x=(uint32_t)area.y,.block_offset_y=(uint32_t)(width-area.x-area.width),.srm_cm=PPA_SRM_COLOR_MODE_RGB565},
+        .out={.buffer=framebuffers[hidden_buffer],.buffer_size=(size_t)width*height*BSP_LCD_BYTES_PER_PIXEL,.pic_w=(uint32_t)height,.pic_h=(uint32_t)width,
+              .block_offset_x=(uint32_t)area.y,.block_offset_y=(uint32_t)(width-area.x-area.width),.srm_cm=PPA_SRM_COLOR_MODE_RGB888},
         .rotation_angle=PPA_SRM_ROTATION_ANGLE_90,
-        .scale_x=(float)area.width/frame_width,.scale_y=(float)area.height/frame_height,
+        .scale_x=sx/16.0f,.scale_y=sy/16.0f,
         .mode=PPA_TRANS_MODE_BLOCKING,
     };
     esp_err_t e=ppa_do_scale_rotate_mirror(scaler,&operation);

@@ -44,6 +44,16 @@ mkdir -p artifacts
 
 "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g -Icomponents/airplay_rtsp/include components/airplay_rtsp/airplay_bplist.c tests/test_airplay_bplist.c -o artifacts/test_airplay_bplist
 ./artifacts/test_airplay_bplist
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
+    -Itests/identity_stubs -Icomponents/airplay_identity_port/include \
+    -Icomponents/airplay_session/include -Icomponents/airplay_rtsp/include \
+    -Icomponents/airplay_pairing/include -Icomponents/airplay_control/include \
+    -Icomponents/airplay_control \
+    components/airplay_identity_port/airplay_identity_port.c \
+    components/airplay_rtsp/airplay_bplist.c \
+    components/airplay_control/airplay_hid_descriptor.c \
+    tests/test_airplay_identity_templates.c -o artifacts/test_airplay_identity_templates
+./artifacts/test_airplay_identity_templates components/airplay_software_provider/assets/info*.plist
 "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g -Icomponents/airplay_screen/include components/airplay_screen/airplay_screen_codec.c tests/test_airplay_screen_codec.c -o artifacts/test_airplay_screen_codec
 ./artifacts/test_airplay_screen_codec
 python3 scripts/configure_tab5_info.py --check

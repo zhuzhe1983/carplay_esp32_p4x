@@ -1,7 +1,7 @@
 #include "audio_output.h"
 #include "core/pcm_buffer.h"
 #include "core/audio_resample.h"
-#include "bsp/m5stack_tab5.h"
+#include "bsp/sila_p4c5.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -196,7 +196,9 @@ esp_err_t tab5_audio_init(void)
             cp_pcm_init(&lanes[i].pcm, lanes[i].samples, lanes[i].valid, LANE_MAX_FRAMES, CP_AUDIO_RATE, 2,
                         CP_AUDIO_RATE * PREROLL_MS / 1000u);
     }
-    if (ok && xTaskCreate(worker, "pcm_play", 6144, NULL, 6, NULL) == pdPASS) return ESP_OK;
+    /* Bring up the real duplex codec before advertising a ready receiver. The
+     * worker outputs silence and closes it after three idle seconds. */
+    if (ok && open_codecs() == ESP_OK && xTaskCreate(worker, "pcm_play", 6144, NULL, 6, NULL) == pdPASS) return ESP_OK;
     ESP_LOGE(TAG, "init failed");
     return ESP_ERR_NO_MEM;
 }

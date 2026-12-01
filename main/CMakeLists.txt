@@ -44,7 +44,7 @@ idf_component_register(
         "esp_netif"
         "esp_event"
         "openh264_sw"
-        "m5stack_tab5"
+        "sila_board"
         "esp_timer"
         "usb"
         "mbedtls"
@@ -58,6 +58,11 @@ idf_component_register(
 
 # Runs on every video frame; the project default is -Og.
 set_source_files_properties(core/pixel_convert.c PROPERTIES COMPILE_OPTIONS "-O2")
+
+if(CONFIG_SILA_BOARD_DIAGNOSTICS)
+    target_sources(${COMPONENT_LIB} PRIVATE "board_diagnostics.c")
+    target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_LIST_DIR}/../tests/assets/high_fixture.bin" BINARY)
+endif()
 
 # app_ui.c takes the panel handle that the BSP does not expose.
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=lvgl_port_add_disp_dsi")

@@ -1,0 +1,3 @@
+# Name, Type, SubType, Offset, Size
+# Match the normal application offset. Flash ONLY the application for this diagnostic.
+factory,app,factory,0x20000,0x7c0000

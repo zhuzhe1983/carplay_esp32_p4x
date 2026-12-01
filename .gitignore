@@ -31,3 +31,7 @@ __pycache__/
 !/secrets/mfi/certificate.der
 !/secrets/mfi/README.md
 !/secrets/mfi/SHA256SUMS
+
+# Device backups contain private provisioning and pairing records.
+/backups/
+/.butler/

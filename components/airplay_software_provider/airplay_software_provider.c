@@ -65,8 +65,8 @@ static uint8_t s_info_plist[AIRPLAY_INFO_MAX_BYTES];
 static size_t s_info_plist_len;
 static bool s_ready;
 
-static const char *const s_mdns_hostname = "tab5-carplay";
-static const char *const s_mdns_instance = "Tab5 CarPlay";
+static const char *const s_mdns_hostname = "sila-carplay";
+static const char *const s_mdns_instance = "Sila CarPlay";
 static const char *const s_model = "ESP32";
 static const char *const s_protocol_version = "1.1";
 static const char *const s_pairing_code = CONFIG_AIRPLAY_PAIRING_CODE;

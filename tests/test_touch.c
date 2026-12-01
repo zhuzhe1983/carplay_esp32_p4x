@@ -5,6 +5,22 @@
 #include <stdio.h>
 int main(void)
 {
+    { /* Actual PPA pixels, black margins and phone coordinates must agree. */
+        cp_touch s={0}; uint16_t sx,sy;
+        assert(cp_touch_configure_ppa(&s,1280,452,890,240,149,53,&sx,&sy));
+        assert(sx==22 && sy==30 && s.width==1223 && s.height==450);
+        assert(s.x==28 && s.y==1);
+        assert(cp_touch_update(&s,true,27,200).kind==CP_TOUCH_NONE);
+        cp_touch_event e=cp_touch_update(&s,true,28,1);
+        assert(e.kind==CP_TOUCH_DOWN && e.x==0 && e.y==0);
+        e=cp_touch_update(&s,true,1250,450);
+        assert(e.kind==CP_TOUCH_MOVE && e.x==889 && e.y==315);
+        assert(cp_touch_cancel(&s).kind==CP_TOUCH_UP);
+        assert(cp_touch_configure_ppa(&s,1280,452,1024,192,149,53,&sx,&sy));
+        assert(sx==19 && sy==37 && s.width==1216 && s.height==444);
+        assert(s.x==32 && s.y==4 && s.report_height==364);
+        assert(!cp_touch_configure_ppa(&s,1,1,1280,720,149,53,&sx,&sy));
+    }
     { /* A squeezed video fills the panel, and each axis maps on its own. */
         cp_touch s={0};
         assert(cp_touch_configure(&s,1280,720,1024,192,16,9));

@@ -71,7 +71,7 @@ struct Client {
         iap2::Body<> b;
         uint8_t mac[6]; if(esp_efuse_mac_get_default(mac)!=ESP_OK) { fail("chip_identity_unavailable"); return; }
         char serial[13]; snprintf(serial,sizeof(serial),"%02X%02X%02X%02X%02X%02X",mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);
-        b.text(0,"CarPlay Tab5"); b.text(1,"ESP32-P4 Tab5"); b.text(2,"CarPlay-Tab5 project"); b.text(3,serial); b.text(4,"0.3"); b.text(5,"Tab5");
+        b.text(0,"Sila CarPlay"); b.text(1,"Sila P4C5 6.2in"); b.text(2,"Sila CarPlay project"); b.text(3,serial); b.text(4,"1.0"); b.text(5,"Sila");
         // Wired control profile from the working DiPlay implementation. The phone
         // rejects parameters 6 and 7 when only authentication and power messages
         // are declared. Update messages are consumed below; no EA, location or

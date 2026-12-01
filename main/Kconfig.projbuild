@@ -1,4 +1,12 @@
-menu "CarPlay Tab5"
+menu "CarPlay Sila P4C5"
+
+config SILA_BOARD_DIAGNOSTICS
+    bool "Run boot-time board media diagnostics (test build only)"
+    default n
+    help
+        Decode a small known H.264 fixture, verify its CRC, and show it through
+        the real RGB888 PPA/DSI pipeline. This is not a CarPlay phone session.
+        Leave disabled for the normal firmware; the fixture is then excluded.
 
 config TAB5_VIDEO_PROFILE_HEIGHT
     int "Requested CarPlay video height (192, 240, 288, 360, 384, 480 or 576)"

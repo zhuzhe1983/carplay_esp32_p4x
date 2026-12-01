@@ -1,5 +1,6 @@
 #pragma once
 #define LV_COLOR_DEPTH 16
+#define LV_DRAW_SW_SUPPORT_RGB888 1
 #define LV_MEM_SIZE (8 * 1024 * 1024)
 #define LV_USE_OS LV_OS_NONE
 #define LV_USE_CANVAS 1

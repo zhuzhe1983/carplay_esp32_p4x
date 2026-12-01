@@ -1,3 +1,9 @@
+# Sila 移植来源与验收范围
+
+本工作区基于 sky18Dragon/CarPlay-Tab5 提交 `82b7f5882f449429d0248d8648cd60edc7b5d7f6`。下文保留上游历史来源与验证记录；其中 Tab5 或已连接手机的历史验证不表示本次 Sila 板已经完成手机端到端验收。本板当前状态以根目录 README 和本次运行日志为准。
+
+`components/esp_lcd_axs15260` 来自 Ergou-/esp32-p4-c5-aibox 的 mipi_lcd 分支提交 `4dc245529e592cb3bb1ff64cea3841a7e1f0503e`，按源文件声明的 Apache-2.0 保留，修改说明见组件 PROVENANCE.md。Apache-2.0 及 OpenH264 BSD-2-Clause 文本也随二进制包保留在 licenses/。
+
 # Third-party source
 
 `main/usbmux.cpp`, `main/usbmux.h`, `main/lockdown_reply.h`, `main/mux_channels.cpp`, `main/mux_channels.h`,

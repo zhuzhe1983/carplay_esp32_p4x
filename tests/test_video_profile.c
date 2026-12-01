@@ -52,8 +52,8 @@ int main(void) {
     /* An unknown height falls back instead of advertising nothing. */
     assert(boot(999)==192 && carplay_video_profile_did_fallback());
     /* Touch keeps the layout height when the video is squeezed. */
-    assert(boot(192)==192 && carplay_video_profile_touch_height()==576);
-    assert(boot(288)==288 && carplay_video_profile_touch_height()==288);
+    assert(boot(192)==192 && carplay_video_profile_touch_height()==364);
+    assert(boot(288)==288 && carplay_video_profile_touch_height()==170);
     /* A confirmed safe profile is not experimental. */
     assert(boot(192)==192 && !carplay_video_profile_did_fallback());
     return 0;

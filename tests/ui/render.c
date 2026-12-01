@@ -1,6 +1,6 @@
 #include "app_ui.h"
 #include "pairing_reset.h"
-#include "bsp/m5stack_tab5.h"
+#include "bsp/sila_p4c5.h"
 #include "carplay_video_profile.h"
 #include "driver/ppa.h"
 #include "esp_lcd_mipi_dsi.h"
@@ -9,7 +9,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-static uint16_t frame[1280*720],draw[1280*64],panel_a[1280*720],panel_b[1280*720];
+static uint8_t frame[1280*452*3],draw[1280*64*3];
+static uint8_t panel_a[1280*452*3],panel_b[1280*452*3];
 static lv_indev_t *input;
 static lv_display_t *host_display;
 static bool reset_ready,settings_requested;
@@ -18,8 +19,8 @@ static unsigned requests;
 static int64_t clock_us;
 static void flush(lv_display_t *d,const lv_area_t *area,uint8_t *p) {
     for(int y=area->y1;y<=area->y2;++y) {
-        memcpy(frame+y*1280+area->x1,p,(area->x2-area->x1+1)*2);
-        p+=(area->x2-area->x1+1)*2;
+        memcpy(frame+(y*1280+area->x1)*3,p,(area->x2-area->x1+1)*3);
+        p+=(area->x2-area->x1+1)*3;
     }
     lv_display_flush_ready(d);
 }
@@ -29,7 +30,8 @@ lv_display_t *__real_lvgl_port_add_disp_dsi(const lvgl_port_display_cfg_t *c,con
     (void)c; (void)s; return host_display;
 }
 lv_display_t *bsp_display_start_with_config(const bsp_display_cfg_t *cfg) {
-    (void)cfg; lv_init(); host_display=lv_display_create(1280,720);
+    (void)cfg; lv_init(); host_display=lv_display_create(1280,452);
+    lv_display_set_color_format(host_display,LV_COLOR_FORMAT_RGB888);
     lv_display_set_buffers(host_display,draw,NULL,sizeof(draw),LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(host_display,flush);
     input=lv_indev_create(); lv_indev_set_type(input,LV_INDEV_TYPE_POINTER); lv_indev_set_read_cb(input,read_input);
@@ -48,8 +50,15 @@ esp_err_t esp_lcd_panel_draw_bitmap(esp_lcd_panel_handle_t p,int x,int y,int w,i
     (void)p;(void)x;(void)y;(void)w;(void)h;(void)b;return ESP_OK;
 }
 esp_err_t ppa_register_client(const ppa_client_config_t *c,ppa_client_handle_t *h) { (void)c;*h=(void *)1;return ESP_OK; }
-esp_err_t ppa_do_scale_rotate_mirror(ppa_client_handle_t h,const ppa_srm_oper_config_t *op) { (void)h;(void)op;return ESP_OK; }
-const carplay_video_profile_t *carplay_video_profile_current(void) { static const carplay_video_profile_t p={.aspect_width=16,.aspect_height=9};return &p; }
+esp_err_t ppa_do_scale_rotate_mirror(ppa_client_handle_t h,const ppa_srm_oper_config_t *op) { (void)h; assert(op->out.buffer_size==sizeof(panel_a));
+    assert(op->out.pic_w==452 && op->out.pic_h==1280);
+    assert(op->out.srm_cm==PPA_SRM_COLOR_MODE_RGB888);
+    unsigned qx=(unsigned)(op->scale_x*16),qy=(unsigned)(op->scale_y*16);
+    assert(qx==22 && qy==30);
+    assert(op->out.block_offset_x==1 && op->out.block_offset_y==29);
+    assert(op->in.pic_w*qx/16==1223 && op->in.pic_h*qy/16==450);
+    return ESP_OK; }
+const carplay_video_profile_t *carplay_video_profile_current(void) { static const carplay_video_profile_t p={.width=890,.height=240,.aspect_width=149,.aspect_height=53};return &p; }
 const char *esp_err_to_name(esp_err_t e) { (void)e;return "stub"; }
 esp_err_t nvs_flash_init(void) { return ESP_OK; }
 esp_err_t nvs_open(const char *ns,int mode,nvs_handle_t *h) { (void)ns;(void)mode;(void)h;return ESP_FAIL; }
@@ -70,9 +79,9 @@ bool tab5_pair_reset_request(void) {
 static void tick(unsigned ms) { clock_us+=(int64_t)ms*1000;lv_tick_inc(ms);lv_timer_handler(); }
 static void save(const char *path) {
     lv_refr_now(NULL); FILE *f=fopen(path,"wb"); assert(f);
-    fprintf(f,"P6\n1280 720\n255\n");
-    for(unsigned i=0;i<1280*720;++i) {
-        uint16_t c=frame[i]; uint8_t rgb[]={((c>>11)&31)*255/31,((c>>5)&63)*255/63,(c&31)*255/31};
+    fprintf(f,"P6\n1280 452\n255\n");
+    for(unsigned i=0;i<1280*452;++i) {
+        uint8_t rgb[]={frame[i*3+2],frame[i*3+1],frame[i*3]};
         fwrite(rgb,1,3,f);
     }
     fclose(f);
@@ -99,7 +108,7 @@ int main(void) {
     click(cancel);assert(lv_obj_has_flag(overlay,LV_OBJ_FLAG_HIDDEN) && !requests);
     tab5_ui_status(CP_TRUST_PENDING,CP_ERR_NONE);click(entry);
     save("artifacts/ui-pairing-unplug.ppm");
-    assert(find_text(dialog,"Unplug your iPhone from USB-A first."));
+    assert(find_text(dialog,"Unplug your iPhone first."));
     tab5_ui_status(CP_DRAINING,CP_ERR_NONE);tick(120);
     assert(lv_obj_has_state(confirm,LV_STATE_DISABLED));
     tab5_ui_status(CP_DETACHED,CP_ERR_NONE);reset_ready=true;tick(120);
@@ -127,5 +136,17 @@ int main(void) {
     tab5_ui_status(CP_DETACHED,CP_ERR_NONE);click(entry);
     tab5_ui_status(CP_STREAMING,CP_ERR_NONE);
     assert(lv_obj_has_flag(overlay,LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(entry,LV_OBJ_FLAG_HIDDEN));
+    static uint8_t yuv[890*240*3/2];
+    assert(tab5_ui_frame(yuv,890,240));
+    settings_requested=true;tick(120);
+    lv_obj_t *settings_heading=find_text(screen,"Sila Settings");assert(settings_heading);
+    lv_obj_t *settings=lv_obj_get_parent(settings_heading);
+    lv_obj_t *volume=find_text(settings,"Volume"),*brightness=find_text(settings,"Brightness");
+    lv_obj_t *back=button(settings,LV_SYMBOL_LEFT "  Back to CarPlay");
+    lv_obj_update_layout(settings);
+    lv_area_t va,ba,back_area;lv_obj_get_coords(volume,&va);lv_obj_get_coords(brightness,&ba);lv_obj_get_coords(back,&back_area);
+    assert(va.y2<ba.y1 && ba.y2+88<back_area.y1 && back_area.y2<452);
+    save("artifacts/ui-settings.ppm");
+    click(back);
     puts("Production LVGL UI: cancel, unplug/drain gate, repeat, progress, errors and streaming visibility passed");
 }

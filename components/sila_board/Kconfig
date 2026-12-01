@@ -1,0 +1,6 @@
+menu "Sila P4C5 board"
+    config BSP_LCD_DRAW_BUF_HEIGHT
+        int "LVGL partial draw buffer height"
+        default 64
+        range 16 320
+endmenu
