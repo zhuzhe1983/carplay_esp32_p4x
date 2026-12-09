@@ -14,9 +14,9 @@ AP 自动连接、RTSP Pair-Verify、type130 隧道、CarPlay 画面及操作；
 新版已由 iPhone 建立无线媒体连接并成功播放音乐，配对记录保留。
 **用户已确认无线音乐播放成功、音质正常。导航混音、Siri 麦克风/回复和重连仍需分别验收。**
 
-当前应用 SHA-256：
+实机验证应用（发布前内部版本）SHA-256：
 `99084589973d0bac0de56f4ba1f3e8d7399b0e30de6534ed18a0929fd7b1fb41`。
-未改动已提交 M5Burner 的 CoreP4X 1.0.0 发布包，也未发布本次构建。
+CoreP4X 1.1.0 已发布到 [GitHub Release](https://github.com/zhuzhe1983/sila_esp32p4xc5_carplay/releases/tag/corep4x-v1.1.0)，并提交 M5Burner，状态为公开、待审核；公共资料更新同样待审核。1.0.0 发布包保留。提交回执见 [publication.json](releases/corep4x-v1.1.0-publication.json)。
 
 | 项目 | 实际状态 |
 | --- | --- |
@@ -36,7 +36,7 @@ VID/PID、地址及版本只表示实际读到的控制器数据，不证明芯�
 
 | 用户采购的设备 | 商品链接 | 适配状态 |
 | --- | --- | --- |
-| CSR8510 | <https://www.vck.com.cn/?list_6/67.html> | 已到货，实物 USB/HCI/Host 验证通过，正在手机互通 |
+| CSR8510 | <https://www.vck.com.cn/?list_6/67.html> | 实物 USB/HCI/Host、无线画面及音乐播放通过；1.1.0 已提交 |
 | Broadcom BCM20702 | <https://www.vck.com.cn/?list_6/65.html> | 保留 TODO，未做实物交叉测试；不猜测厂商补丁/固件 |
 
 ## 已实现的链路

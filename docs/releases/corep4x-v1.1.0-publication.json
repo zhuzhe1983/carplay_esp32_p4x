@@ -1,0 +1,37 @@
+{
+  "submitted_at": "2026-12-09T23:05:06.736213+08:00",
+  "name": "CarPlay + StackChan Body · CoreP4X",
+  "version": "1.1.0",
+  "channel": "release",
+  "m5burner_firmware_id": "2130132694686543874",
+  "m5burner_review_url": "https://burner.m5stack.com/developer/firmware/2130132694686543874/versions",
+  "m5burner_status_observed": "待审核",
+  "m5burner_visibility": "公开",
+  "m5burner_public_description_status": "资料审核中",
+  "m5burner_public_description_verified_saved": true,
+  "device": "CoreP4X",
+  "categories": [
+    "Audio & Media",
+    "Robotics & Control"
+  ],
+  "tested_hardware": {
+    "bluetooth_model": "VCK V-BTD05",
+    "chip": "CSR8510",
+    "url": "https://www.vck.com.cn/?list_6/67.html",
+    "port": "CoreP4X USB-A Host",
+    "wifi": "M5Stack C6 AddOn"
+  },
+  "github_release": "https://github.com/zhuzhe1983/sila_esp32p4xc5_carplay/releases/tag/corep4x-v1.1.0",
+  "github_is_draft": false,
+  "github_is_prerelease": false,
+  "git_commit": "84f5c68da4acb41c7738c7a64ed975d89f421c5c",
+  "image": "carplay-corep4x-stackchan-v1.1.0-full.bin",
+  "image_sha256": "bddcb7a05730d500106f71a4eff965a44be2ea9ed39ad636143e5a0eba423275",
+  "image_bytes": 3468880,
+  "source": "carplay-corep4x-stackchan-v1.1.0-source.zip",
+  "source_sha256": "d5e4f2da5ddca88c8a8ccc629eb4399f6211bc98d4732174d222b49a4229c6d3",
+  "application_sha256": "d6f67f1edcd9850a35186a94e8214bc379fcfcc5b8bffec8bf6cc4d0c2a4bab2",
+  "chrome_publication_window_closed": true,
+  "playwright_task_session_closed": true,
+  "sila_firmware_submitted": false
+}

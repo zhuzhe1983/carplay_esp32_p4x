@@ -75,4 +75,3 @@ static const st7102_lcd_init_cmd_t st7102_init_cmds[] = {
     {.cmd = 0x29, .data = NULL, .data_bytes = 0, .delay_ms = 20},
     {.cmd = 0x35, .data = (uint8_t[]){0x00}, .data_bytes = 1, .delay_ms = 0},
     {.cmd = 0x29, .data = NULL, .data_bytes = 0, .delay_ms = 0}};
-

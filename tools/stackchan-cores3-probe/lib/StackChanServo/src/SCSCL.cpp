@@ -2,7 +2,7 @@
  * SCSCL.cpp
  * 飞特SCSCL系列串行舵机应用层程序
  * 日期: 2024.4.2
- * 作者: 
+ * 作者:
  */
 
 #include "SCSCL.h"
@@ -26,7 +26,7 @@ int SCSCL::WritePos(u8 ID, u16 Position, u16 Time, u16 Speed)
 	Host2SCS(bBuf+0, bBuf+1, Position);
 	Host2SCS(bBuf+2, bBuf+3, Time);
 	Host2SCS(bBuf+4, bBuf+5, Speed);
-	
+
 	return genWrite(ID, SCSCL_GOAL_POSITION_L, bBuf, 6);
 }
 
@@ -36,7 +36,7 @@ int SCSCL::RegWritePos(u8 ID, u16 Position, u16 Time, u16 Speed)
 	Host2SCS(bBuf+0, bBuf+1, Position);
 	Host2SCS(bBuf+2, bBuf+3, Time);
 	Host2SCS(bBuf+4, bBuf+5, Speed);
-	
+
 	return regWrite(ID, SCSCL_GOAL_POSITION_L, bBuf, 6);
 }
 
@@ -85,7 +85,7 @@ int SCSCL::FeedBack(int ID)
 	}
 	return nLen;
 }
-	
+
 int SCSCL::ReadPos(int ID)
 {
 	int Pos = -1;
@@ -111,7 +111,7 @@ int SCSCL::ReadSpeed(int ID)
 	}
 	if(Speed&(1<<15)){
 		Speed = -(Speed&~(1<<15));
-	}	
+	}
 	return Speed;
 }
 
@@ -127,7 +127,7 @@ int SCSCL::ReadLoad(int ID)
 	}
 	if(Load&(1<<10)){
 		Load = -(Load&~(1<<10));
-	}	
+	}
 	return Load;
 }
 
@@ -135,7 +135,7 @@ int SCSCL::ReadVoltage(int ID)
 {
 	int Voltage = -1;
 	if(ID==-1){
-		Voltage = Mem[SCSCL_PRESENT_VOLTAGE-SCSCL_PRESENT_POSITION_L];	
+		Voltage = Mem[SCSCL_PRESENT_VOLTAGE-SCSCL_PRESENT_POSITION_L];
 	}else{
 		Voltage = readByte(ID, SCSCL_PRESENT_VOLTAGE);
 	}
@@ -146,7 +146,7 @@ int SCSCL::ReadTemper(int ID)
 {
 	int Temper = -1;
 	if(ID==-1){
-		Temper = Mem[SCSCL_PRESENT_TEMPERATURE-SCSCL_PRESENT_POSITION_L];	
+		Temper = Mem[SCSCL_PRESENT_TEMPERATURE-SCSCL_PRESENT_POSITION_L];
 	}else{
 		Temper = readByte(ID, SCSCL_PRESENT_TEMPERATURE);
 	}
@@ -157,7 +157,7 @@ int SCSCL::ReadMove(int ID)
 {
 	int Move = -1;
 	if(ID==-1){
-		Move = Mem[SCSCL_MOVING-SCSCL_PRESENT_POSITION_L];	
+		Move = Mem[SCSCL_MOVING-SCSCL_PRESENT_POSITION_L];
 	}else{
 		Move = readByte(ID, SCSCL_MOVING);
 	}
@@ -176,7 +176,7 @@ int SCSCL::ReadCurrent(int ID)
 	}
 	if(Current&(1<<15)){
 		Current = -(Current&~(1<<15));
-	}	
+	}
 	return Current;
 }
 
@@ -187,7 +187,7 @@ int SCSCL::PWMMode(u8 ID)
 	bBuf[1] = 0;
 	bBuf[2] = 0;
 	bBuf[3] = 0;
-	return genWrite(ID, SCSCL_MIN_ANGLE_LIMIT_L, bBuf, 4);	
+	return genWrite(ID, SCSCL_MIN_ANGLE_LIMIT_L, bBuf, 4);
 }
 
 int SCSCL::WritePWM(u8 ID, s16 pwmOut)
@@ -198,7 +198,7 @@ int SCSCL::WritePWM(u8 ID, s16 pwmOut)
 	}
 	u8 bBuf[2];
 	Host2SCS(bBuf+0, bBuf+1, pwmOut);
-	
+
 	return genWrite(ID, SCSCL_GOAL_TIME_L, bBuf, 2);
 }
 

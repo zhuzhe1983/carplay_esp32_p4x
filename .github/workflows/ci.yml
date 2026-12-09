@@ -49,9 +49,13 @@ jobs:
       - run: ./scripts/test_host.sh
 
   firmware:
-    name: ESP32-P4 build and regressions
+    name: ESP32-P4 build (${{ matrix.board }})
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [sila, corep4x]
     container: espressif/idf:v5.5.3
     defaults:
       run:
@@ -64,23 +68,22 @@ jobs:
           persist-credentials: false
       - name: Fetch verified decoder sources
         run: python3 scripts/fetch_openh264.py
-      - name: Build firmware with software authentication disabled
+      - name: Build selected board with software authentication disabled
         run: |
           . "$IDF_PATH/export.sh"
-          ./scripts/build.sh
-      - name: Build CoreP4X with C6 AddOn and StackChan support
-        run: |
-          . "$IDF_PATH/export.sh"
-          ./scripts/build.sh --board corep4x
+          ./scripts/build.sh --board "${{ matrix.board }}"
       - name: Decoder regression
+        if: matrix.board == 'sila'
         run: |
           . "$IDF_PATH/export.sh"
           ./scripts/test_decoder.sh
       - name: UI regression
+        if: matrix.board == 'sila'
         run: |
           . "$IDF_PATH/export.sh"
           ./scripts/test_ui.sh
       - name: Crypto regression
+        if: matrix.board == 'sila'
         run: |
           . "$IDF_PATH/export.sh"
           ./scripts/test_crypto.sh

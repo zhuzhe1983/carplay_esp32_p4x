@@ -72,7 +72,7 @@ void SCS::writeBuf(u8 ID, u8 MemAddr, u8 *nDat, u8 nLen, u8 Fun)
 		bBuf[3] = msgLen;
 		bBuf[5] = MemAddr;
 		writeSCS(bBuf, 6);
-		
+
 	}else{
 		bBuf[3] = msgLen;
 		writeSCS(bBuf, 5);
@@ -230,7 +230,7 @@ int SCS::readByte(u8 ID, u8 MemAddr)
 
 //读2字节，超时返回-1
 int SCS::readWord(u8 ID, u8 MemAddr)
-{	
+{
 	u8 nDat[2];
 	int Size;
 	u16 wDat;
@@ -269,7 +269,7 @@ int	SCS::Ping(u8 ID)
 	u8 calSum = ~(bBuf[0]+bBuf[1]+bBuf[2]);
 	if(calSum!=bBuf[3]){
 		u8Error = ERR_CRC_CMP;
-		return -1;			
+		return -1;
 	}
 	u8Status = bBuf[2];
 	return bBuf[0];
@@ -349,7 +349,7 @@ int	SCS::syncReadPacketTx(u8 ID[], u8 IDN, u8 MemAddr, u8 nLen)
 	checkSum = ~checkSum;
 	writeSCS(checkSum);
 	wFlushSCS();
-	
+
 	syncReadRxBuffLen = readSCS(syncReadRxBuff, syncReadRxBuffMax, syncTimeOut);
 	return syncReadRxBuffLen;
 }

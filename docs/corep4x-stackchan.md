@@ -799,3 +799,19 @@ isDraft=false、isPrerelease=false。镜像及源码的GitHub服务端digest已�
 源码ZIP CRC和全部文件SHA-256通过，打包布局和镜像一致性检查通过。
 提交回执 `artifacts/corep4x-m5burner-publication-20261208.json`，
 发布文件 `artifacts/releases/corep4x/v1.0.0/`。
+
+
+## 2026-12-09 CoreP4X 1.1.0 无线版提交
+
+用户确认无线音乐播放成功、音质正常后，授权以正式版发布。GitHub main 已推送 CoreP4X/StackChan 及无线源码，
+项目简介和 README 写明 CSR8510 + C6 AddOn 要求；对应版本为
+[CoreP4X 1.1.0](https://github.com/zhuzhe1983/sila_esp32p4xc5_carplay/releases/tag/corep4x-v1.1.0)。
+
+已在原 M5Burner 固件条目新增 **1.1.0，公开、待审核**；公共简介的无线功能和硬件说明也已保存，状态为 **资料审核中**。
+旧版 1.0.0 已发布。新版本和公共资料均等待 M5Stack 审核，不表示当前已公开上架。
+说明列出 VCK V-BTD05 / CSR8510 商品链接、USB-A 接线、C6 AddOn、首次配对、Wi-Fi 媒体、同热点 Body HTTP/Siri 控制；BCM20702 仍待适配。
+
+完整镜像 3468880 字节，SHA-256 `bddcb7a05730d500106f71a4eff965a44be2ea9ed39ad636143e5a0eba423275`，从0x0烧录。
+应用 SHA-256 `d6f67f1edcd9850a35186a94e8214bc379fcfcc5b8bffec8bf6cc4d0c2a4bab2`；本次更新独立的 CoreP4X 版本号1.1.0，Sila仍为1.0.0。
+源码 ZIP 的605个文件哈希、CRC及491个对应Git提交文件均已校验；GitHub 服务端附件 digest 与本地一致。
+发布回执见 [1.1.0 提交记录](releases/corep4x-v1.1.0-publication.json)。发布专用 Chrome 窗口和临时 Playwright 会话已关闭。
