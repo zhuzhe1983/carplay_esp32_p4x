@@ -29,9 +29,11 @@
   "image_sha256": "bddcb7a05730d500106f71a4eff965a44be2ea9ed39ad636143e5a0eba423275",
   "image_bytes": 3468880,
   "source": "carplay-corep4x-stackchan-v1.1.0-source.zip",
-  "source_sha256": "d5e4f2da5ddca88c8a8ccc629eb4399f6211bc98d4732174d222b49a4229c6d3",
+  "source_sha256": "77ac5f5aa71f5a651760473e0dcade34648536fc581e850d8718bb8d8e57bad4",
   "application_sha256": "d6f67f1edcd9850a35186a94e8214bc379fcfcc5b8bffec8bf6cc4d0c2a4bab2",
   "chrome_publication_window_closed": true,
   "playwright_task_session_closed": true,
-  "sila_firmware_submitted": false
+  "sila_firmware_submitted": false,
+  "source_tree_commit": "5af32a70e2f329a6478738710cfa2b719828f30f",
+  "source_update": "Build helper now disables informational newer-version checks; published firmware bytes unchanged."
 }
