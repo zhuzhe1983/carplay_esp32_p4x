@@ -66,10 +66,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Pin the validated IDF Component Manager
-        run: |
-          python -m pip show idf-component-manager
-          python -m pip install 'idf-component-manager==2.5.2'
       - name: Fetch verified decoder sources
         run: python3 scripts/fetch_openh264.py
       - name: Build selected board with software authentication disabled
