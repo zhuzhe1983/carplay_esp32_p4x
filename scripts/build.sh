@@ -23,7 +23,10 @@ done
 case "$board" in
   sila) idf.py -DCARPLAY_C6_ADDON=OFF -B build -DSDKCONFIG="$PWD/sdkconfig" -DSDKCONFIG_DEFAULTS=sdkconfig.defaults -DIDF_TARGET=esp32p4 -DTAB5_SOFTWARE_AUTH="$auth" build ;;
   corep4x)
-    idf.py -DCARPLAY_C6_ADDON=ON -B build-corep4x -DSDKCONFIG="$PWD/build-corep4x/sdkconfig" \
+    # Only solve the locked graph. The informational upgrade check can add
+    # Kconfig requirements from a newer, unselected esp_hosted version.
+    # https://github.com/espressif/idf-component-manager/issues/119
+    IDF_COMPONENT_CHECK_NEW_VERSION=0 idf.py -DCARPLAY_C6_ADDON=ON -B build-corep4x -DSDKCONFIG="$PWD/build-corep4x/sdkconfig" \
       '-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;config/corep4x.defaults' \
       -DIDF_TARGET=esp32p4 -DTAB5_SOFTWARE_AUTH="$auth" build ;;
   *) echo "Unknown board: $board (expected sila or corep4x)" >&2; exit 2 ;;
