@@ -8,7 +8,9 @@
 #define PPA_SRM_COLOR_MODE_RGB888 2
 #define PPA_COLOR_RANGE_LIMIT 0
 #define PPA_COLOR_CONV_STD_RGB_YUV_BT601 0
+#define PPA_SRM_ROTATION_ANGLE_0 0
 #define PPA_SRM_ROTATION_ANGLE_90 1
+#define PPA_SRM_ROTATION_ANGLE_180 2
 #define PPA_TRANS_MODE_BLOCKING 0
 typedef void *ppa_client_handle_t;
 typedef struct { int oper_type; } ppa_client_config_t;

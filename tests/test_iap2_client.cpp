@@ -54,6 +54,7 @@ extern "C" int auth_port_is_configured(void) { return scenario!=1; }
 extern "C" esp_err_t auth_port_read_certificate(uint8_t *p,size_t *n) { assert(*n>=4);memset(p,1,4);*n=4;return ESP_OK; }
 extern "C" esp_err_t auth_port_sign_challenge(const uint8_t *,size_t n,uint8_t *p,size_t *len) { assert(n==32 && *len>=64);memset(p,2,64);*len=64;return ESP_OK; }
 extern "C" iap2_core_t *iap2_core_create(iap2_core_tx_cb_t,iap2_core_message_cb_t m,iap2_core_state_cb_t s,void *ctx) { core={m,s,ctx};return &core; }
+extern "C" bool iap2_core_set_profile(iap2_core_t *,iap2_core_profile_t) { assert(false && "wired client must retain its default profile"); return false; }
 extern "C" void iap2_core_destroy(iap2_core_t *p) { assert(p==&core); }
 extern "C" bool iap2_core_start(iap2_core_t *,uint64_t) { core.state(IAP2_CORE_READY,"test",core.context);return true; }
 extern "C" void iap2_core_advance_time(iap2_core_t *,uint64_t) {}

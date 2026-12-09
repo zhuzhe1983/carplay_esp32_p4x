@@ -9,6 +9,10 @@
 #include "airplay_control_cipher.h"
 #include "airplay_rtsp_codec.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define AIRPLAY_CONTROL_KEY_BYTES 32U
 
 typedef bool (*airplay_control_write_cb_t)(const uint8_t *bytes,
@@ -47,3 +51,13 @@ void airplay_control_port_set_display(unsigned type);
 /* Lock-free snapshot; checked again under session lock by the send operation. */
 uint32_t airplay_control_port_hid_epoch(void);
 bool airplay_control_port_send_hid_for_epoch(uint32_t epoch,uint32_t uid,const uint8_t *report,size_t size);
+
+/* Send 1..2048 iAP2 bytes as the authenticated event iAPSendMessage command.
+ * Capture the event epoch with hid_epoch(), then pass that same nonzero epoch;
+ * stale/unattached sessions are rejected. A failed/partial encrypted write
+ * invalidates the session. write_cb must not reenter the control port. */
+bool airplay_control_port_send_iap_for_epoch(uint32_t epoch,const uint8_t *data,size_t size);
+
+#ifdef __cplusplus
+}
+#endif

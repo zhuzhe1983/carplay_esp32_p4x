@@ -1,0 +1,30 @@
+menu "CoreP4X StackChan Body"
+    depends on BOARD_M5STACK_COREP4X
+    config STACKCHAN_MOTORS_ENABLED
+        bool "Enable motor power and servo communication"
+        default n
+        help
+            Leave disabled for RGB-only testing. Disabled builds keep VM off,
+            skip servo communication and reject all motor modes. Enabled builds
+            still start with VM off and require an explicit on-screen detection.
+            A saved successful detection opens the controls after a restart,
+            but motion always rechecks fresh feedback and requires iPhone USB-A
+            unplugged. Rear USB-C power and debug may stay connected.
+    config STACKCHAN_MOTOR_TEST_ONLY
+        bool "Restrict motors to offline single-axis diagnostic jogs"
+        depends on STACKCHAN_MOTORS_ENABLED
+        default y
+        help
+            Reject idle, dance, alert and absolute positioning. The Motor test
+            screen permits feedback-checked two-degree jogs with iPhone USB-A
+            disconnected; rear USB-C is allowed. No startup probe, automatic
+            centering or EEPROM writes.
+    config STACKCHAN_YAW_ZERO
+        int "Yaw neutral position (factory calibrated raw units)"
+        range 410 590
+        default 460
+    config STACKCHAN_PITCH_ZERO
+        int "Pitch zero position (factory calibrated raw units)"
+        range 0 728
+        default 620
+endmenu

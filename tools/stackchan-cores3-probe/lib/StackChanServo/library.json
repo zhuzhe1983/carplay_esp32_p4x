@@ -1,0 +1,8 @@
+{
+  "name": "StackChanServoReference",
+  "version": "1.1.1",
+  "description": "Unmodified SCSCL/SCSerial subset of M5Stack StackChan-BSP e2f3b02dbe7f28e26a02adc72bef3aa2c545e4a0",
+  "license": "MIT",
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

@@ -42,6 +42,11 @@ static mbedtls_x509_crt s_certificate;
 static bool s_contexts_initialized;
 static bool s_ready;
 static SemaphoreHandle_t signing_lock;
+/* Wired Lockdown and the wireless owner can start concurrently during a
+ * transport switch. Publish one fully validated provider, never partial state. */
+static SemaphoreHandle_t initialization_lock;
+static StaticSemaphore_t initialization_storage;
+static portMUX_TYPE initialization_create_lock=portMUX_INITIALIZER_UNLOCKED;
 
 static int provider_random(void *context, unsigned char *output, size_t output_len)
 {
@@ -192,7 +197,7 @@ static int allow_known_mfi_extension(void *context,
     return 0;
 }
 
-esp_err_t auth_software_provider_init(void)
+static esp_err_t initialize_provider(void)
 {
     if (s_ready) return ESP_OK;
     if (!s_contexts_initialized) {
@@ -288,4 +293,15 @@ esp_err_t auth_software_provider_init(void)
     s_ready = true;
     ESP_LOGW(TAG, "software MFi challenge signer ready; bundled private key is extractable from firmware");
     return ESP_OK;
+}
+
+esp_err_t auth_software_provider_init(void)
+{
+    portENTER_CRITICAL(&initialization_create_lock);
+    if(!initialization_lock) initialization_lock=xSemaphoreCreateMutexStatic(&initialization_storage);
+    portEXIT_CRITICAL(&initialization_create_lock);
+    xSemaphoreTake(initialization_lock,portMAX_DELAY);
+    esp_err_t result=initialize_provider();
+    xSemaphoreGive(initialization_lock);
+    return result;
 }

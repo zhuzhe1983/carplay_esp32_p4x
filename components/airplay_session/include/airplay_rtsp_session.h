@@ -44,6 +44,9 @@ typedef struct {
     bool (*start_stream)(const airplay_rtsp_pairing_t *,const airplay_bplist_doc_t *,
         airplay_bplist_object_t,airplay_stream_ports_t *,void *);
     void (*stop_stream)(unsigned type,void *);
+    /* Optional physical-stream liveness, used to retire keys when an audio
+     * slot is replaced even without a separate TEARDOWN from the phone. */
+    bool (*is_stream_active)(uint64_t connection_id,uint64_t type,void *);
 } airplay_rtsp_session_config_t;
 
 typedef enum {

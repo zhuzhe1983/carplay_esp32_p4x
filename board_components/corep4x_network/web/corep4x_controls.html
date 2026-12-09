@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101820">
+  <link rel="icon" href="data:,">
+  <title>StackChan 场景控制</title>
+  <style>
+    :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:#101820;color:#edf4f3}
+    *{box-sizing:border-box}body{margin:0}main{max-width:760px;margin:auto;padding:28px 18px calc(96px + env(safe-area-inset-bottom))}
+    .eyebrow{color:#8fd6c5;font-size:13px;letter-spacing:.12em;margin:0 0 8px}h1{font-size:30px;margin:0 0 12px;letter-spacing:-.04em}p{line-height:1.7;margin:8px 0;color:#bbcbc9}
+    .connection{display:flex;align-items:center;gap:8px;font-size:14px;margin:20px 0 8px}.dot{width:8px;height:8px;border-radius:50%;background:#88cfb1}.offline .dot{background:#efb47d}
+    #message{min-height:44px;margin:0 0 16px;color:#9edbc9;font-size:14px}#message.error{color:#ffb6a3}
+    .scenes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.scene{padding:18px 15px;background:#19282f;border:1px solid #30444a;border-radius:16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+    .scene:last-child{grid-column:1/-1;background:#2c2526;border-color:#614443}.scene h2{font-size:20px;margin:0}.scene p{font-size:14px;margin:0;flex:1}.voice{font-size:13px;color:#a8c7be;line-height:1.6}
+    button,.add{font:inherit;font-size:15px;text-align:center;border-radius:10px;min-height:44px;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer}
+    button{background:#8fd6c5;border:0;color:#102c27;font-weight:650;padding:10px}button.stop{background:#ffb6a3;color:#3b1b19}.add{background:transparent;border:1px solid #688d83;color:#d1e9df;padding:8px 4px}
+    button:disabled{opacity:.5;cursor:wait}a:focus-visible,button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+    .quick-stop{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));right:18px;z-index:5;min-width:128px;box-shadow:0 5px 24px #0008;padding:12px 24px}
+    .guide{margin-top:24px;padding:20px;background:#152229;border-radius:16px}.guide h2{font-size:19px;margin:0 0 10px}.guide ol{padding-left:23px;margin:0;color:#bbcbc9;line-height:1.9;font-size:15px}.guide strong{color:#edf4f3}
+    .foot{font-size:13px;margin-top:18px}.foot a{color:#9edbc9}code{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+    .wifi-form{display:grid;gap:10px;margin-top:16px}.wifi-form label{font-size:14px;color:#d1e9df}.wifi-form input:not([type=checkbox]){width:100%;min-width:0;min-height:44px;margin-top:6px;border-radius:8px;background:#101820;border:1px solid #688d83;color:#edf4f3;font:inherit;padding:10px}
+    .wifi-actions{display:flex;flex-wrap:wrap;gap:10px}.wifi-actions button{flex:1;min-width:100px}.secondary{background:#30444a;color:#edf4f3}.wifi-form .hint{font-size:13px;margin:0}.network-message{font-size:14px;min-height:24px;color:#9edbc9}.network-message.error{color:#ffb6a3}.guide a{color:#9edbc9;overflow-wrap:anywhere}
+    @media(max-width:350px){.scenes{grid-template-columns:1fr}.scene:last-child{grid-column:auto}h1{font-size:27px}}
+  </style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">CARPLAY · CORE P4X</p>
+  <h1>让 StackChan 动起来</h1>
+  <p>点按切换场景，或把场景添加到 iPhone，再用 Siri 呼叫它。</p>
+  <div class="connection" id="connection"><span class="dot"></span><span id="status">正在连接设备…</span></div>
+  <p id="message" role="status" aria-live="polite">USB 和 CarPlay 连接时也可以控制电机。</p>
+  <section class="scenes" aria-label="场景">
+    <article class="scene"><h2>待机</h2><p>在设置的范围内，随机东张西望。</p><span class="voice">嘿 Siri，机器人待机</span><button data-mode="idle">切换到待机</button><a class="add" href="/shortcuts/stackchan_idle.shortcut" download>添加 Siri 指令</a></article>
+    <article class="scene"><h2>跳舞</h2><p>头部摆动，彩灯交替闪烁。</p><span class="voice">嘿 Siri，机器人跳舞</span><button data-mode="dance">切换到跳舞</button><a class="add" href="/shortcuts/stackchan_dance.shortcut" download>添加 Siri 指令</a></article>
+    <article class="scene"><h2>小夜灯</h2><p>暖色呼吸灯，电机保持停止。</p><span class="voice">嘿 Siri，机器人小夜灯</span><button data-mode="night">打开小夜灯</button><a class="add" href="/shortcuts/stackchan_night.shortcut" download>添加 Siri 指令</a></article>
+    <article class="scene"><h2>预警</h2><p>左右蓝红灯交替闪烁，头部水平巡逻。</p><span class="voice">嘿 Siri，机器人预警</span><button data-mode="alert">切换到预警</button><a class="add" href="/shortcuts/stackchan_alert.shortcut" download>添加 Siri 指令</a></article>
+    <article class="scene"><h2>停止</h2><p>停止头部运动并熄灭灯光。</p><span class="voice">嘿 Siri，机器人停止</span><button class="stop" data-mode="stop">停止动作与灯光</button><a class="add" href="/shortcuts/stackchan_stop.shortcut" download>添加 Siri 指令</a></article>
+  </section>
+  <section class="guide" aria-labelledby="wifi-title"><h2 id="wifi-title">连接现有 Wi-Fi</h2>
+    <p id="network-state" role="status" aria-live="polite">正在读取网络状态…</p>
+    <p class="foot">连上家里的 Wi-Fi 后，手机连接同一局域网，打开 <a href="http://stackchan.local/">http://stackchan.local/</a>。原热点仍保留，可通过 <a href="http://192.168.4.1/">192.168.4.1</a> 配网或控制。</p>
+    <form id="wifi-form" class="wifi-form" autocomplete="off">
+      <label for="wifi-ssid">Wi-Fi 名称<input id="wifi-ssid" name="ssid" maxlength="32" required autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+      <label for="wifi-password">Wi-Fi 密码<input id="wifi-password" name="password" type="password" maxlength="64" autocomplete="new-password"></label>
+      <label><input id="show-password" type="checkbox"> 显示密码</label>
+      <p class="hint">支持 2.4 GHz Wi-Fi。密码留空仅用于无密码网络；修改或重新保存加密网络时需填写密码。</p>
+      <div class="wifi-actions"><button id="wifi-save" type="submit">保存并连接</button><button id="wifi-retry" class="secondary" type="button" disabled>重试连接</button><button id="wifi-forget" class="secondary" type="button" disabled>忘记网络</button></div>
+    </form>
+    <p id="network-message" class="network-message" role="status" aria-live="polite"></p>
+    <p class="foot">密码仅保存到设备。该功能不会把原热点变为上网中继。若 VPN 拦截局域网访问，仍需调整 VPN 的本地网络设置。</p>
+  </section>
+  <section class="guide"><h2>把场景添加到 Siri</h2><ol>
+    <li>在 <strong>Safari</strong> 打开本页，点场景里的“添加 Siri 指令”。</li>
+    <li>打开下载的 <code>.shortcut</code> 文件，在“快捷指令”中确认<strong>添加快捷指令</strong>。</li>
+    <li>首次运行时允许需要的网络访问。以后唤起 Siri，说出卡片上的名称即可。</li>
+  </ol><p class="foot">新版指令使用 <strong>stackchan.local</strong>，无须手动配置。手机需与设备连接同一局域网，或连接 <strong>Carplay-Core-P4X</strong>。已添加旧版指令的，请重新下载添加并替换旧版。原热点不提供互联网，Siri 可能需要蜂窝网络。</p></section>
+  <p class="foot">控制地址：<code>http://stackchan.local/</code> · <a href="/api/stackchan/status">查看设备状态</a></p>
+</main>
+<button class="stop quick-stop" data-mode="stop" aria-label="立即停止动作与灯光">立即停止</button>
+<script>
+  const labels={idle:'待机',dance:'跳舞',night:'小夜灯',alert:'预警',stop:'停止',manual:'手动',rgb:'灯光'};
+  const status=document.querySelector('#status'),message=document.querySelector('#message'),connection=document.querySelector('#connection');
+  let pending=null,busy=false,wasOffline=false,requestVersion=0;
+  async function request(path,options={}){
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),5000);
+    try{return await fetch(path,{...options,cache:'no-store',signal:controller.signal});}finally{clearTimeout(timeout);}
+  }
+  async function refresh(){
+    try{
+      const response=await request('/api/stackchan/status');if(!response.ok)throw new Error('status');
+      const state=await response.json();connection.classList.remove('offline');
+      status.textContent=state.body?'已连接 · 当前'+(labels[state.mode]||state.mode):'已连接 · 未检测到底座';
+      if(wasOffline){message.textContent='连接已恢复，可以切换场景。';message.className='';wasOffline=false;}
+      if(pending&&state.mode===pending){message.textContent='已切换到'+labels[pending];message.className='';pending=null;}
+      else if(state.error){message.textContent='设备返回错误 '+state.error+'，请查看设备上的 Body 设置。';message.className='error';pending=null;}
+    }catch(error){wasOffline=true;connection.classList.add('offline');status.textContent='连接中断';message.textContent='请确认手机与设备在同一局域网，或连接 Carplay-Core-P4X。';message.className='error';}
+  }
+  document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',async()=>{
+    const mode=button.dataset.mode;
+    if(busy&&mode!=='stop')return;
+    const version=++requestVersion;
+    if(mode!=='stop'){busy=true;button.disabled=true;}
+    try{
+      const response=await request('/api/stackchan/mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode})});
+      if(!response.ok)throw new Error(response.status===503?'底座暂时不能执行，请查看设备上的 Body 设置。':'请求失败（'+response.status+'）。');
+      if(version!==requestVersion)return;
+      pending=mode;message.textContent='已发送'+labels[mode]+'请求，等待设备确认…';message.className='';await refresh();
+    }catch(error){if(version===requestVersion){message.textContent=error.name==='AbortError'?'请求超时，请检查 Wi-Fi 连接。':error.message;message.className='error';}}
+    finally{button.disabled=false;if(version===requestVersion)busy=false;}
+  }));
+  const wifiForm=document.querySelector('#wifi-form'),wifiName=document.querySelector('#wifi-ssid'),wifiPassword=document.querySelector('#wifi-password'),networkState=document.querySelector('#network-state'),networkMessage=document.querySelector('#network-message'),retryButton=document.querySelector('#wifi-retry'),forgetButton=document.querySelector('#wifi-forget');
+  let wifiBusy=false,networkPolling=false,nameInitialized=false,networkConfigured=false;
+  function wifiButtons(){document.querySelector('#wifi-save').disabled=wifiBusy;retryButton.disabled=forgetButton.disabled=wifiBusy||!networkConfigured;}
+  async function refreshNetwork(){
+    if(networkPolling)return;networkPolling=true;
+    try{
+      const response=await request('/api/network/status');if(!response.ok)throw new Error('status');
+      const s=await response.json();networkConfigured=s.configured;
+      if(!nameInitialized){if(!wifiName.value)wifiName.value=s.station_ssid;nameInitialized=true;}
+      if(s.paused)networkState.textContent='现有 Wi-Fi 连接已暂停，优先用于无线 CarPlay。';
+      else if(s.subnet_conflict)networkState.textContent='现有 Wi-Fi 与备用热点网段冲突，已停止连接。请使用其他网段的 Wi-Fi；原热点仍可访问。';
+      else if(s.connected){
+        networkState.textContent='已连接 '+s.station_ssid+' · DHCP 地址：'+s.station_ip+'。';
+        if(/^\d{1,3}(\.\d{1,3}){3}$/.test(s.station_ip)){const a=document.createElement('a');a.href='http://'+s.station_ip+'/';a.textContent='用 IP 地址打开';networkState.append(' ',a);}
+        if(!s.mdns_ready)networkState.append(' 域名服务暂不可用，请使用 IP 地址。');
+      }
+      else if(!s.configured)networkState.textContent='尚未配置现有 Wi-Fi；原热点已保留。';
+      else if(s.error)networkState.textContent='连接未完成（错误 '+s.error+'），可重试或重新保存网络。';
+      else if(s.attempts>=4&&!s.connecting)networkState.textContent='连接失败，已停止重试。请检查名称、密码和信号（原因 '+s.disconnect_reason+'）。';
+      else networkState.textContent='正在连接 '+s.station_ssid+'（第 '+Math.max(1,s.attempts)+' 次）…';
+      wifiButtons();
+    }catch(error){networkState.textContent='暂时无法读取网络状态；请保持当前连接，或连接原热点后重试。';}
+    finally{networkPolling=false;}
+  }
+  async function configureNetwork(body){
+    if(wifiBusy)return;wifiBusy=true;wifiButtons();
+    try{
+      const response=await request('/api/network/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      if(!response.ok)throw new Error(response.status===400?'名称或密码格式不正确。':response.status===503?'设备正忙，请稍后重试。':'保存失败（'+response.status+'）。');
+      wifiPassword.value='';networkMessage.textContent=body.forget?'已提交忘记网络请求。':'已提交连接请求，请等待上方状态确认；原热点会保留。';networkMessage.className='network-message';
+      await refreshNetwork();setTimeout(refreshNetwork,1200);
+    }catch(error){networkMessage.textContent=error.name==='AbortError'?'请求超时，请检查网络状态后再重试。':error.message;networkMessage.className='network-message error';}
+    finally{wifiBusy=false;wifiButtons();}
+  }
+  wifiForm.addEventListener('submit',event=>{
+    event.preventDefault();const ssid=wifiName.value,password=wifiPassword.value;
+    if(new TextEncoder().encode(ssid).length>32||!ssid||/[\x00-\x1f\x7f]/.test(ssid)||
+      (password&&!/^[\x20-\x7e]{8,63}$/.test(password)&&!/^[0-9a-fA-F]{64}$/.test(password))){networkMessage.textContent='Wi-Fi 名称最多 32 字节；密码需为 8–63 个英文字符，或 64 位十六进制密钥。';networkMessage.className='network-message error';return;}
+    configureNetwork({ssid,password});
+  });
+  document.querySelector('#show-password').addEventListener('change',event=>wifiPassword.type=event.target.checked?'text':'password');
+  retryButton.addEventListener('click',()=>configureNetwork({retry:true}));
+  forgetButton.addEventListener('click',()=>configureNetwork({forget:true}));
+  refresh();setInterval(refresh,2000);refreshNetwork();setInterval(refreshNetwork,5000);
+</script>
+<p class="muted">Based on LIVI by <a href="https://github.com/f-io/LIVI">Lasse Heitgres</a> (https://github.com/f-io/LIVI)</p>
+</body>
+</html>

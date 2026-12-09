@@ -83,6 +83,35 @@ def normalize(d):
                           widthPixels=128, heightPixels=128, prerendered=True)]
     return d
 
+def corep4x_template(size, fps, physical_mm=47, wireless=False):
+    d = normalize(plistlib.loads((ASSETS / 'info_240.plist').read_bytes()))
+    d.update(name='CoreP4X CarPlay', model='M5Stack CoreP4X', manufacturer='Sila CarPlay project')
+    d['oemIconLabel'] = 'CoreP4X 设置'
+    display = d['displays'][0]
+    display.update(widthPhysical=physical_mm, heightPhysical=physical_mm,
+                   widthPixels=size, heightPixels=size, maxFPS=fps)
+    for area in display['viewAreas']:
+        area.update(widthPixels=size, heightPixels=size)
+        area['safeArea'].update(widthPixels=size, heightPixels=size)
+    d['hidDevices'][0].update(name='CoreP4X touchscreen', hidDescriptor=touch_descriptor(size, size))
+    if wireless:
+        # Apple WWDC16/722 8:31: wireless requires compressed audio. Schema:
+        # PlayPort9a0882dd AirPlayInfoPlist.audioFormats/audioLatencies.
+        # Only paired with actual AAC-LC48k stereo + Opus16/24/48k mono codecs.
+        opus = 0x70000000
+        for entry in d['audioFormats']:
+            if (entry['type'] == 100 and entry['audioType'] in
+                ('default', 'alert', 'telephony', 'speechRecognition')) or (
+                entry['type'] == 101 and entry['audioType'] == 'default'):
+                entry['audioOutputFormats'] |= opus
+                if 'audioInputFormats' in entry:
+                    entry['audioInputFormats'] |= opus
+        d['audioFormats'].append(dict(type=102, audioType='media', audioOutputFormats=0x800000))
+        d['audioLatencies'].append(dict(type=102, inputLatencyMicros=0,
+                                        outputLatencyMicros=0, audioType='default'))
+    return d
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true')
@@ -96,6 +125,28 @@ def main():
             assert len(path.read_bytes()) <= 3500  # AIRPLAY_RTSP_SESSION_INFO_MAX_BYTES
         else:
             path.write_bytes(plistlib.dumps(expected, fmt=plistlib.FMT_BINARY, sort_keys=False))
+    core_dir = ASSETS / 'corep4x'
+    if not check:
+        core_dir.mkdir(exist_ok=True)
+    for size, fps in [(320, 16), (400, 16), (480, 16)]:
+        # Smaller reported physical size requests a larger interface. iOS owns
+        # the final layout and may clamp these experimental scale choices.
+        for suffix, mm in [('', 47), ('_large', 38), ('_xlarge', 31)]:
+            path = core_dir / f'info_{size}{suffix}.plist'
+            expected = corep4x_template(size, fps, mm)
+            if check:
+                assert plistlib.loads(path.read_bytes()) == expected, f'{path}: capability mismatch'
+                assert len(path.read_bytes()) <= 3500
+            else:
+                path.write_bytes(plistlib.dumps(expected, fmt=plistlib.FMT_BINARY, sort_keys=False))
+            wireless_path = core_dir / f'info_{size}{suffix}_wireless.plist'
+            wireless_expected = corep4x_template(size, fps, mm, wireless=True)
+            if check:
+                assert plistlib.loads(wireless_path.read_bytes()) == wireless_expected
+                assert len(wireless_path.read_bytes()) <= 3500
+            else:
+                wireless_path.write_bytes(plistlib.dumps(wireless_expected, fmt=plistlib.FMT_BINARY, sort_keys=False))
+    print('CoreP4X templates: wired PCM preserved; wireless AAC-LC48k/Opus16,24,48k mono')
     print('Sila capability templates: 149:53 wide screen and matching two-contact HID, PCM with microphone input, settings icon')
 
 if __name__ == '__main__':

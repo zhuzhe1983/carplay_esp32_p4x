@@ -17,6 +17,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "net_port.h"
+#include "net_port_address.h"
 #include "time_port.h"
 
 #define AIRPLAY_SCREEN_SERVER_TASK_STACK 4096U
@@ -269,7 +270,7 @@ static void screen_server_task(void *argument)
     bool peer_accepted = false;
     while (airplay_screen_lifecycle_may_accept(peer_accepted,
                                                 is_stopping(server))) {
-        struct sockaddr_in6 remote = {0};
+        struct sockaddr_storage remote = {0};
         socklen_t remote_len = sizeof(remote);
         int client = accept(server->listener_fd, (struct sockaddr *)&remote, &remote_len);
         if (client < 0) {
@@ -277,6 +278,10 @@ static void screen_server_task(void *argument)
             if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
             ESP_LOGW(TAG, "screen_accept=failed errno=%d", errno);
             break;
+        }
+        if (!net_port_address_valid(&remote, remote_len)) {
+            close(client);
+            continue;
         }
         peer_accepted = true;
         struct timeval timeout = {
@@ -346,7 +351,13 @@ esp_err_t airplay_screen_server_start_slot(unsigned slot,uint16_t requested_port
         free(server);
         return ESP_ERR_NO_MEM;
     }
-    int listener = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP);
+    struct sockaddr_storage address;
+    socklen_t address_len;
+    if (!net_port_local_address_native(&address, &address_len, AF_UNSPEC, requested_port)) {
+        airplay_screen_stream_destroy(server->stream); free(server);
+        return ESP_ERR_INVALID_STATE;
+    }
+    int listener = socket(address.ss_family, SOCK_STREAM, IPPROTO_TCP);
     if (listener < 0) {
         airplay_screen_stream_destroy(server->stream);
         free(server);
@@ -354,19 +365,15 @@ esp_err_t airplay_screen_server_start_slot(unsigned slot,uint16_t requested_port
     }
     int reuse = 1;
     (void)setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
-    struct sockaddr_in6 address;
-    if (!net_port_local_address(&address, requested_port)) {
-        close(listener); airplay_screen_stream_destroy(server->stream); free(server);
-        return ESP_ERR_INVALID_STATE;
-    }
-    if (bind(listener, (struct sockaddr *)&address, sizeof(address)) != 0 || listen(listener, 1) != 0) {
+    if (bind(listener, (struct sockaddr *)&address, address_len) != 0 || listen(listener, 1) != 0) {
         close(listener);
         airplay_screen_stream_destroy(server->stream);
         free(server);
         return ESP_FAIL;
     }
-    socklen_t address_len = sizeof(address);
-    if (getsockname(listener, (struct sockaddr *)&address, &address_len) != 0) {
+    address_len = sizeof(address);
+    if (getsockname(listener, (struct sockaddr *)&address, &address_len) != 0 ||
+        !net_port_address_valid(&address, address_len) || net_port_address_port(&address) == 0U) {
         close(listener);
         airplay_screen_stream_destroy(server->stream);
         free(server);
@@ -375,7 +382,7 @@ esp_err_t airplay_screen_server_start_slot(unsigned slot,uint16_t requested_port
     struct timeval accept_timeout = {.tv_sec=0,.tv_usec=250000};
     (void)setsockopt(listener, SOL_SOCKET, SO_RCVTIMEO, &accept_timeout, sizeof(accept_timeout));
     server->listener_fd = listener;
-    server->bound_port = ntohs(address.sin6_port);
+    server->bound_port = net_port_address_port(&address);
     server->stopped = xSemaphoreCreateBinary();
     if (server->stopped == NULL) {
         close(listener);

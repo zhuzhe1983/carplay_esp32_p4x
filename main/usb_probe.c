@@ -5,7 +5,7 @@
 #include "usbmux.h"
 #include "ncm_host.h"
 #include "core/ncm_descriptor.h"
-#include "bsp/sila_p4c5.h"
+#include "bsp/board.h"
 #include "usb_config_scan.h"
 #include "esp_timer.h"
 #include "esp_system.h"
@@ -16,8 +16,41 @@
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#if CONFIG_BOARD_M5STACK_COREP4X
+#include "hal/usb_wrap_ll.h"
+#include "hal/usb_dwc_ll.h"
+#include "soc/usb_wrap_struct.h"
+#include "soc/lp_system_struct.h"
+#include "driver/gpio.h"
+#endif
+#if CONFIG_COREP4X_USB_BT_PROBE
+#include "usb_bt_host.h"
+#endif
 
 static const char *TAG = "USB";
+#if CONFIG_BOARD_M5STACK_COREP4X
+void tab5_usb_log_diagnostics(void)
+{
+    const bool type_c=bsp_usb_host_port()==BSP_USB_HOST_C;
+    usb_dwc_dev_t *hw=USB_DWC_LL_GET_HW(type_c?1:0);
+    /* Reads only: HPRT/GINTSTS contain write-one-to-clear fields. Do not write
+     * back snapshots, change controller state, or halt a live phone. */
+    ESP_LOGI(TAG,"DIAG host=%s hprt=%08lx connected=%d enabled=%d power=%d line=%lu hcfg=%08lx gahbcfg=%08lx gusbcfg=%08lx gintsts=%08lx gintmsk=%08lx frame=%lu",
+        type_c?"c":"a",(unsigned long)hw->hprt_reg.val,
+        usb_dwc_ll_hprt_get_conn_status(hw),usb_dwc_ll_hprt_get_port_en(hw),
+        (int)((hw->hprt_reg.val>>12)&1),(unsigned long)usb_dwc_ll_hprt_get_pwr_line_status(hw),
+        (unsigned long)hw->hcfg_reg.val,(unsigned long)hw->gahbcfg_reg.val,
+        (unsigned long)hw->gusbcfg_reg.val,(unsigned long)hw->gintsts_reg.val,
+        (unsigned long)hw->gintmsk_reg.val,(unsigned long)usb_dwc_ll_hfnum_get_frame_num(hw));
+    if (type_c) ESP_LOGI(TAG,"PHY sw_control=%u swap=%u wrap=%08lx (swap=1: OTG24/25, debug26/27)",
+        LP_SYS.usb_ctrl.sw_hw_usb_phy_sel,LP_SYS.usb_ctrl.sw_usb_phy_sel,(unsigned long)USB_WRAP.otg_conf.val);
+    bsp_usb_power_diagnostic d;
+    const esp_err_t e=bsp_usb_host_power_diagnostic(&d);
+    ESP_LOGI(TAG,"VBUS_ENABLE read=%s mode=%04x out=%04x in=%04x pu=%04x pd=%04x drive=%04x A=%u C=%u (control bits, not a voltage measurement)",
+        esp_err_to_name(e),d.mode,d.output,d.input,d.pullup,d.pulldown,d.drive,
+        (d.output>>1)&1,(d.output>>3)&1);
+}
+#endif
 static usb_host_client_handle_t client;
 static usb_device_handle_t devices[128];
 static bool pending[128], gone[128];
@@ -181,6 +214,9 @@ void usb_probe_task(void *arg)
     ESP_ERROR_CHECK(usb_host_client_register(&cfg, &client));
     ESP_ERROR_CHECK(usb_host_lib_set_root_port_power(true));
     ESP_LOGI(TAG, "Probe ready; USBMUX pairing and NCM discovery enabled");
+#if CONFIG_BOARD_M5STACK_COREP4X
+    tab5_usb_log_diagnostics();
+#endif
     int64_t status_at = 0;
     for (;;) {
         atomic_store(&probe_heartbeat_ms,usb_now_ms());
@@ -221,6 +257,9 @@ void usb_probe_task(void *arg)
         esp_err_t err = usb_host_client_handle_events(client, pdMS_TO_TICKS(100));
         recover_ncm_due();
         if (err != ESP_OK && err != ESP_ERR_TIMEOUT) ESP_LOGE(TAG, "events: %s", esp_err_to_name(err));
+#if CONFIG_COREP4X_USB_BT_PROBE
+        usb_bt_host_poll();
+#endif
         for (unsigned a = 1; a < 128; ++a) {
             if (gone[a]) {
                 if(session_address==a) { tab5_session_detach(); session_address=0; session_stopping=true; usbmux_disconnect(); }
@@ -239,6 +278,9 @@ void usb_probe_task(void *arg)
                     ncm_host_release(); ncm_address=0; atomic_store(&network_interface,-1);
                 }
                 if (!usb_config_scan_release(a)) continue;
+#if CONFIG_COREP4X_USB_BT_PROBE
+                if (!usb_bt_host_release(a)) continue;
+#endif
                 err = usb_host_device_close(client, devices[a]);
                 if (err != ESP_OK) { ESP_LOGE(TAG, "close addr=%u: %s", a, esp_err_to_name(err)); continue; }
                 devices[a] = NULL; discovery_done[a]=false;
@@ -257,7 +299,7 @@ void usb_probe_task(void *arg)
             pending[a] = false;
             err = usb_host_device_open(client, a, &devices[a]);
             if (err != ESP_OK) { devices[a] = NULL; ESP_LOGW(TAG, "open addr=%u: %s", a, esp_err_to_name(err)); continue; }
-            const usb_device_desc_t *desc;
+            const usb_device_desc_t *desc=NULL;
             const usb_config_desc_t *config;
             usb_device_info_t info;
             if (usb_host_get_device_descriptor(devices[a], &desc) == ESP_OK) {
@@ -266,9 +308,13 @@ void usb_probe_task(void *arg)
                 if (desc->idVendor == 0x05ac) usb_config_scan_start(client, devices[a], a, desc->bNumConfigurations);
             }
             if (usb_host_device_info(devices[a], &info) == ESP_OK) ESP_LOGI(TAG, "speed_enum=%d config=%u", info.speed, info.bConfigurationValue);
-            if (usb_host_get_active_config_descriptor(devices[a], &config) == ESP_OK &&
-                !usb_descriptors_walk((const uint8_t *)config, config->wTotalLength, descriptor_log, NULL))
-                ESP_LOGE(TAG, "Malformed configuration descriptor addr=%u", a);
+            if (usb_host_get_active_config_descriptor(devices[a], &config) == ESP_OK) {
+                if (!usb_descriptors_walk((const uint8_t *)config, config->wTotalLength, descriptor_log, NULL))
+                    ESP_LOGE(TAG, "Malformed configuration descriptor addr=%u", a);
+#if CONFIG_COREP4X_USB_BT_PROBE
+                else if (desc) usb_bt_host_attach(client,devices[a],a,desc,config);
+#endif
+            }
 
         }
         if(atomic_load(&recovery_started_ms) && !recover_at && !power_restore_at) {
@@ -314,10 +360,25 @@ static void usb_daemon(void *arg)
 }
 esp_err_t tab5_usb_start(void)
 {
+    unsigned peripheral=0;
+#if CONFIG_BOARD_M5STACK_COREP4X
+    const bool type_c=bsp_usb_host_port()==BSP_USB_HOST_C;
+    if (type_c) {
+        /* Reversible register selection, matching CoreP4X's factory PHY swap:
+         * FS OTG on GPIO24/25, Serial/JTAG stays on GPIO26/27. No eFuse write. */
+        usb_wrap_ll_phy_select(&USB_WRAP,0);
+        gpio_set_drive_capability(GPIO_NUM_24,GPIO_DRIVE_CAP_3);
+        gpio_set_drive_capability(GPIO_NUM_25,GPIO_DRIVE_CAP_3);
+        peripheral=1u<<1;
+    }
+    ESP_LOGI(TAG,"CoreP4X host=%s controller=%u; rear debug USB unchanged",
+        type_c?"Type-C Full-Speed":"USB-A High-Speed",type_c?1:0);
+#endif
     esp_err_t rc = bsp_feature_enable(BSP_FEATURE_USB, true);
     if (rc != ESP_OK) return rc;
     const usb_host_config_t cfg = {.intr_flags = ESP_INTR_FLAG_LOWMED,
-        .root_port_unpowered = true, .enum_filter_cb = select_configuration};
+        .root_port_unpowered = true, .enum_filter_cb = select_configuration,
+        .peripheral_map=peripheral};
     rc = usb_host_install(&cfg);
     if (rc != ESP_OK) return rc;
     if (xTaskCreate(usb_daemon, "usb_lib", 4096, NULL, 10, NULL) != pdPASS) abort();

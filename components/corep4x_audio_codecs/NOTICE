@@ -1,0 +1,15 @@
+This project-owned adapter uses the public API of the separately managed
+espressif/esp_audio_codec version 2.6.2 package, upstream esp-adf-libs commit
+f9110cbb471b4017b0faf9bd48fcac84c61ecb6d. No vendor codec implementation or
+proprietary binary is copied into this component.
+
+The managed dependency is licensed for use with Espressif Systems products.
+Preserve its complete LICENSE and third-party notices in source/binary
+distributions. An unmodified copy of its package LICENSE is provided here as
+LICENSE.espressif-audio-codec for reference. ESP32-P4 is an Espressif target.
+
+Host adapter tests use explicit project-owned mocks, not the ESP codec binary.
+Fixture generation/verification uses separately installed FFmpeg and upstream
+libopus, and preserves their own licensing obligations. Stored fixture audio is
+generated entirely from synthetic test tones; no Apple assets or user audio is
+included.

@@ -214,3 +214,16 @@ void airplay_rtsp_pairing_destroy(airplay_rtsp_pairing_t *session)
     memset(session, 0, sizeof(*session));
     rtsp_pairing_free(session);
 }
+
+airplay_pair_verify_result_t airplay_rtsp_pairing_derive_data_stream_keys(
+    const airplay_rtsp_pairing_t *session,const char *seed,size_t seed_len,
+    uint8_t output_key[AIRPLAY_PAIR_VERIFY_KEY_BYTES],
+    uint8_t input_key[AIRPLAY_PAIR_VERIFY_KEY_BYTES])
+{
+    if(!session) {
+        if(output_key) memset(output_key,0,AIRPLAY_PAIR_VERIFY_KEY_BYTES);
+        if(input_key) memset(input_key,0,AIRPLAY_PAIR_VERIFY_KEY_BYTES);
+        return AIRPLAY_PAIR_VERIFY_INVALID_ARGUMENT;
+    }
+    return airplay_pair_verify_derive_data_stream_keys(session->pair_verify,seed,seed_len,output_key,input_key);
+}

@@ -61,6 +61,15 @@ static void check_template(const char *path, template_context *context)
     assert(airplay_bplist_get_main_display_size(&doc, &width, &height) == AIRPLAY_BPLIST_OK);
     const carplay_video_profile_t *profile = profile_for(width, height);
     assert(profile);
+    /* The UI/profile budget must match what the iPhone actually receives. */
+    airplay_bplist_object_t root, devices, device, value, displays, display;
+    uint64_t fps;
+    assert(airplay_bplist_root(&doc, &root) == AIRPLAY_BPLIST_OK);
+    assert(airplay_bplist_dict_get(&doc, root, "displays", &displays) == AIRPLAY_BPLIST_OK);
+    assert(airplay_bplist_array_get(&doc, displays, 0, &display) == AIRPLAY_BPLIST_OK);
+    assert(airplay_bplist_dict_get(&doc, display, "maxFPS", &value) == AIRPLAY_BPLIST_OK);
+    assert(airplay_bplist_get_uint(&doc, value, &fps) == AIRPLAY_BPLIST_OK);
+    assert(fps == profile->fps);
     /* Match the actual provider's layout height from production profiles,
      * independently of the Python normalizer and the descriptor being tested. */
     context->touch_height = (uint16_t)((uint32_t)width * profile->aspect_height / profile->aspect_width);
@@ -75,7 +84,6 @@ static void check_template(const char *path, template_context *context)
 
     /* A stale/wrong HID range must fail the actual integration boundary, even
      * though the binary plist and the rest of its identity remain valid. */
-    airplay_bplist_object_t root, devices, device, value;
     const uint8_t *descriptor;
     size_t descriptor_length;
     assert(airplay_bplist_root(&doc, &root) == AIRPLAY_BPLIST_OK);

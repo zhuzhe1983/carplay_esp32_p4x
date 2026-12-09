@@ -19,3 +19,5 @@ ES8389 的扬声器和麦克风入口返回同一个双工 `esp_codec_dev` 句�
 AXP2101 电源层仅读取芯片 ID 和状态，不改写电压或充电策略；本组件仅提供共享 I2C 句柄。USB 接口没有已确认的软件可控 VBUS 开关，`bsp_feature_enable(BSP_FEATURE_USB, false)` 返回 `ESP_ERR_NOT_SUPPORTED`。启用 USB 功能不会建立 Type-C 主机供电或改变 CC 电阻，连接手机仍需验证主机接线和供电。
 
 AXS15260 初始化表和触摸协议来自厂商示例，见相邻组件的 `PROVENANCE.md`。其余代码为当前适配新增。
+
+CoreP4X 板型使用 `bsp/board.h` 与独立实现 `corep4x.c`；Sila 的旧头文件仍作兼容转发。CoreP4X 引脚、驱动来源和构建说明见 [CoreP4X / StackChan](../../docs/corep4x-stackchan.md)。

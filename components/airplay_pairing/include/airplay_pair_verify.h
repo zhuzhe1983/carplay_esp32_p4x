@@ -109,3 +109,11 @@ airplay_pair_verify_result_t airplay_pair_verify_derive_stream_input_key(
     uint8_t input_key[AIRPLAY_PAIR_VERIFY_KEY_BYTES]);
 
 void airplay_pair_verify_destroy(airplay_pair_verify_t *session);
+
+/* Type130 uses the request's seed, independently of streamID/streamConnectionID.
+ * A counted seed preserves textual leading zeros. Maximum 128 UTF-8 bytes;
+ * caller validates the plist type. Keys require completed Pair-Verify. */
+airplay_pair_verify_result_t airplay_pair_verify_derive_data_stream_keys(
+    const airplay_pair_verify_t *session,const char *seed,size_t seed_len,
+    uint8_t output_key[AIRPLAY_PAIR_VERIFY_KEY_BYTES],
+    uint8_t input_key[AIRPLAY_PAIR_VERIFY_KEY_BYTES]);

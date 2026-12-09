@@ -32,6 +32,15 @@
 
 static const char *TAG = "airplay_rtsp_session";
 
+static bool connection_id_required(uint64_t type)
+{
+    return type==100 || type==101 || type==110 || type==111
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+        || type==102
+#endif
+        ;
+}
+
 struct airplay_rtsp_session {
     airplay_rtsp_session_config_t config;
     airplay_rtsp_pairing_t *pairing;
@@ -53,6 +62,21 @@ struct airplay_rtsp_session {
     airplay_media_keys_t media_keys;
 };
 
+static void reconcile_audio_keys(airplay_rtsp_session_t *session)
+{
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+    if(!session->config.is_stream_active) return;
+    for(unsigned i=0;i<session->media_keys.count;++i) {
+        airplay_media_key_t *key=&session->media_keys.keys[i];
+        if(key->active && (key->type==100 || key->type==101 || key->type==102) &&
+            !session->config.is_stream_active(key->id,key->type,session->config.media_context))
+            airplay_media_keys_retire_id(&session->media_keys,key->id);
+    }
+#else
+    (void)session;
+#endif
+}
+
 static airplay_rtsp_session_t *session_calloc(bool *allocated_in_psram)
 {
     if (allocated_in_psram != NULL) *allocated_in_psram = false;
@@ -63,8 +87,14 @@ static airplay_rtsp_session_t *session_calloc(bool *allocated_in_psram)
         if (allocated_in_psram != NULL) *allocated_in_psram = true;
         return session;
     }
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+    /* The exact media-key history is deliberately in PSRAM. Do not consume
+     * the remaining internal audio/USB stack memory as a fallback. */
+    return NULL;
+#else
     return heap_caps_calloc(1U, sizeof(*session),
                             MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+#endif
 #else
     return calloc(1U, sizeof(airplay_rtsp_session_t));
 #endif
@@ -507,17 +537,18 @@ static airplay_rtsp_session_result_t handle_setup(
     if (session->config.start_stream) {
         airplay_stream_ports_t replies[8]={0}; size_t accepted=0;
         uint64_t requested_ids[8]; unsigned requested_count=0,new_ids=0;
+        reconcile_audio_keys(session);
         // Validate the whole request before opening any ports.
         for (uint64_t i=0;i<stream_count;++i) {
             airplay_bplist_object_t entry,value; uint64_t type,id;
             if (airplay_bplist_array_get(&doc,streams,i,&entry)!=AIRPLAY_BPLIST_OK ||
                 airplay_bplist_dict_get(&doc,entry,"type",&value)!=AIRPLAY_BPLIST_OK ||
                 airplay_bplist_get_uint(&doc,value,&type)!=AIRPLAY_BPLIST_OK ||
-                ((type==100 || type==101 || type==110 || type==111) &&
+                (connection_id_required(type) &&
                  (airplay_bplist_dict_get(&doc,entry,"streamConnectionID",&value)!=AIRPLAY_BPLIST_OK ||
                   airplay_bplist_get_uint(&doc,value,&id)!=AIRPLAY_BPLIST_OK)))
                 return status_response(request,400,"Bad Request",response,response_capacity,response_len);
-            if (type==100 || type==101 || type==110 || type==111) {
+            if (connection_id_required(type)) {
                 for (unsigned k=0;k<requested_count;++k) if (requested_ids[k]==id)
                     return status_response(request,400,"Bad Request",response,response_capacity,response_len);
                 requested_ids[requested_count++]=id;
@@ -536,11 +567,21 @@ static airplay_rtsp_session_result_t handle_setup(
         for (uint64_t i=0;i<stream_count;++i) {
             airplay_bplist_object_t entry;
             airplay_bplist_array_get(&doc,streams,i,&entry);
+            /* A previous entry in this SETUP can replace an audio slot. Check
+             * its actual lifetime again before accepting another old key. */
+            reconcile_audio_keys(session);
+            airplay_bplist_object_t selected; uint64_t selected_type=0,selected_id=0;
+            if(airplay_bplist_dict_get(&doc,entry,"type",&selected)!=AIRPLAY_BPLIST_OK ||
+                airplay_bplist_get_uint(&doc,selected,&selected_type)!=AIRPLAY_BPLIST_OK) continue;
+            if(connection_id_required(selected_type) &&
+                (airplay_bplist_dict_get(&doc,entry,"streamConnectionID",&selected)!=AIRPLAY_BPLIST_OK ||
+                 airplay_bplist_get_uint(&doc,selected,&selected_id)!=AIRPLAY_BPLIST_OK ||
+                 airplay_media_keys_check(&session->media_keys,selected_id,selected_type)==AIRPLAY_MEDIA_KEY_REJECTED)) continue;
             if (session->config.start_stream(session->pairing,&doc,entry,&replies[accepted],session->config.media_context)) {
                 ESP_LOGI(TAG,"stream_ready type=%llu data=%u control=%u",(unsigned long long)replies[accepted].type,
                     replies[accepted].data_port,replies[accepted].control_port);
                 if (replies[accepted].type==110) session->screen_started=true;
-                if (!airplay_media_keys_record(&session->media_keys,replies[accepted].connection_id,replies[accepted].type))
+                if (replies[accepted].type!=130 && !airplay_media_keys_record(&session->media_keys,replies[accepted].connection_id,replies[accepted].type))
                     ESP_LOGW(TAG,"media_keys=full type=%llu",(unsigned long long)replies[accepted].type);
                 ++accepted;
             }

@@ -83,3 +83,36 @@ Carplay-S3 提交，用于对本项目所编译的协议源码运行主机边界
 components/auth_software_provider 源于上述固定 Carplay-S3 提交 src/vendor/auth_software_provider.c/h，保留 GPL-3.0-or-later。本地增加可选构建、签名互斥锁、敏感临时缓冲清零和实际 raw 签名验证自检。实验身份材料现随项目保存在 `secrets/mfi/`，源自 DiPlay v0.2.21 APK 的 `assets/offline-mfi`；DER 证书由 PKCS#7 容器提取。材料不作为 GPL 源码再许可，本项目未独立确认更早来源或分发授权范围。来源、文件校验和构建边界见 [软件认证接入](docs/软件认证接入.md)。
 
 `components/openh264_sw/cabac_decoder_esp.cpp` and `cabac_bin_inline.h` are modified copies of OpenH264 v2.6.0 `cabac_decoder.cpp` (BSD-2-Clause), changed to use 32-bit arithmetic.
+
+## CoreP4X ST7102 初始化表
+
+CoreP4X 的 `stackchan.local` 使用 Espressif `espressif/mdns` 1.9.1（Apache-2.0），
+通过 IDF Component Manager 下载，固定版本及校验和记录于 `dependencies.lock`；
+原始许可证保留在依赖包 `managed_components/espressif__mdns/LICENSE`。
+
+`components/sila_board/st7102_init.h` 提取自 [M5CoreP4X-UserDemo](https://github.com/m5stack/M5CoreP4X-UserDemo) 提交 `2bd4c4435ccb2d9deebe5783bf3b4fb3aed80923` 的 `esp_lcd_st7102/include/esp_lcd_st7102.h`，原文件署名 Espressif Systems (Shanghai) CO LTD，声明 Apache-2.0，已保留。来源与本地实现范围见 [CoreP4X 说明](docs/corep4x-stackchan.md)。
+
+## CoreS3 底座交叉检测驱动
+
+`tools/stackchan-cores3-probe/lib/StackChanServo/src/` 的 SCSCL/SCS/SCSerial 与 INST.h
+逐字复制自 [StackChan-BSP](https://github.com/m5stack/StackChan-BSP) 提交
+`e2f3b02dbe7f28e26a02adc72bef3aa2c545e4a0`；未修改，保留上游 MIT 许可证及文件署名。
+该独立诊断工具还使用 PlatformIO 下载的 M5Unified/M5GFX 0.3.1，依赖源码与许可证位于
+工具构建目录 `.pio/libdeps/cores3/`，不纳入 CarPlay 或 Sila 固件。
+
+`tools/stackchan-cores3-probe/lib/OfficialBodyIOE/src/` 的两个文件逐字复制自
+[m5stack/StackChan](https://github.com/m5stack/StackChan) 主仓库提交
+`28b9f0c8bd6acd81cb3c70f1a93c3e373b39d400` 的
+`firmware/main/hal/drivers/PY32IOExpander_Class/`；该目录内保留 MIT 许可证及源文件署名。
+
+## CoreP4X wireless CarPlay protocol work
+
+Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI).
+The wireless SDP/EIR, iAP2 message structures and authenticated DataStream framing
+reference LIVI commit `6f08c8c82634d3ec661b164df91d191c984267bf` (GPL-3.0-or-later;
+retain its GPL section 7(b) attribution), PlayPort commit
+`9a0882dd0ffe48e467b59d58b12d81391df55ade`, and DiPlay commit
+`bf1238ee49dde1f23dd0b8ced1f46893107095f8` (GPL-3.0).
+See `components/airplay_iap2_stream/NOTICE.md` for exact source files and notices.
+These references do not grant rights to authentication credentials, Apple UI assets
+or vendor firmware; none of those are imported by this wireless implementation.

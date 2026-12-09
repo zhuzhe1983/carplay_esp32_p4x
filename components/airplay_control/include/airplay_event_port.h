@@ -19,9 +19,9 @@ typedef struct {
     void *context;
 } airplay_event_port_config_t;
 
-/* Starts a one-controller TCP event listener on INADDR_ANY. The returned port
- * is intended for the AirPlay SETUP response. Keys are copied, then scrubbed
- * after the single accepted connection is attached to airplay_control_port. */
+/* Starts a one-controller TCP event listener on the selected media address.
+ * The returned port is intended for the AirPlay SETUP response. Keys are copied,
+ * then scrubbed after the single accepted connection is attached to airplay_control_port. */
 esp_err_t airplay_event_port_start(const airplay_event_port_config_t *config,
                                    airplay_event_port_t **out_port);
 

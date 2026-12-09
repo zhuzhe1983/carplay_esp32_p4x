@@ -1,0 +1,8 @@
+# Keep the existing authenticated cipher's hot code off the shared PSRAM bus.
+# This fragment is included only by the CoreP4X C6 component.
+[mapping:corep4x_audio_crypto]
+archive: libmbedcrypto.a
+entries:
+    chacha20 (noflash)
+    poly1305 (noflash)
+    chachapoly (noflash)

@@ -7,9 +7,9 @@
 
 static const uint8_t key[32]={1,2,3};
 static const uint8_t pcm[]={0x00,0x01,0x7f,0xff,0x80,0x00,0xff,0xff};
-static void encrypt_packet(uint8_t *wire,size_t payload)
+static void encrypt_payload(uint8_t *wire,const uint8_t *plain,size_t payload)
 {
-    memset(wire,0,44);
+    memset(wire,0,payload+36);
     wire[0]=0x80; wire[1]=0x60; wire[2]=0xff; wire[3]=0xfe;
     wire[4]=0xff; wire[5]=0xff; wire[6]=0xff; wire[7]=0xfe;
     wire[8]=1; wire[9]=2; wire[10]=3; wire[11]=4;
@@ -18,9 +18,10 @@ static void encrypt_packet(uint8_t *wire,size_t payload)
     mbedtls_chachapoly_context ctx;
     mbedtls_chachapoly_init(&ctx);
     assert(!mbedtls_chachapoly_setkey(&ctx,key));
-    assert(!mbedtls_chachapoly_encrypt_and_tag(&ctx,payload,nonce,wire+4,8,pcm,wire+12,wire+12+payload));
+    assert(!mbedtls_chachapoly_encrypt_and_tag(&ctx,payload,nonce,wire+4,8,plain,wire+12,wire+12+payload));
     mbedtls_chachapoly_free(&ctx);
 }
+static void encrypt_packet(uint8_t *wire,size_t payload) { encrypt_payload(wire,pcm,payload); }
 int main(void)
 {
     uint8_t wire[44],saved[44],wrong_key[32]={0};
@@ -63,5 +64,18 @@ int main(void)
     encrypt_packet(wire,6);
     assert(airplay_audio_packet_decode(key,2,wire,42,&out)==AIRPLAY_AUDIO_PACKET_FORMAT_ERROR);
     assert(airplay_audio_packet_decode(key,1,wire,42,&out)==AIRPLAY_AUDIO_PACKET_OK);
+    /* The actual 48 kHz stereo packet seen on CoreP4X: 354 frames. Validate
+     * the full buffer and authentication at both ends of its payload. */
+    uint8_t media[1416+36],plain[1416],sealed[1416+36];
+    for (unsigned i=0;i<sizeof(plain);++i) plain[i]=(uint8_t)(i*73u+19u);
+    encrypt_payload(sealed,plain,sizeof(plain)); memcpy(media,sealed,sizeof(media));
+    assert(airplay_audio_packet_decode(key,2,media,sizeof(media),&out)==AIRPLAY_AUDIO_PACKET_OK);
+    assert(out.size==sizeof(plain) && !memcmp(out.pcm,plain,sizeof(plain)));
+    const unsigned positions[]={12,12+1415,12+1416,12+1416+15};
+    for (unsigned i=0;i<sizeof(positions)/sizeof(*positions);++i) {
+        memcpy(media,sealed,sizeof(media));media[positions[i]]^=0x40;
+        assert(airplay_audio_packet_decode(key,2,media,sizeof(media),&out)==AIRPLAY_AUDIO_PACKET_AUTH_ERROR);
+        assert(!out.pcm && !out.size);
+    }
     puts("audio RTP: authenticated PCM to playback buffer, mono/stereo, endian, truncation, tamper and format rejection passed");
 }

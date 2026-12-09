@@ -68,6 +68,10 @@ jobs:
         run: |
           . "$IDF_PATH/export.sh"
           ./scripts/build.sh
+      - name: Build CoreP4X with C6 AddOn and StackChan support
+        run: |
+          . "$IDF_PATH/export.sh"
+          ./scripts/build.sh --board corep4x
       - name: Decoder regression
         run: |
           . "$IDF_PATH/export.sh"

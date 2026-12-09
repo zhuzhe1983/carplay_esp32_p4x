@@ -1,0 +1,8 @@
+{
+  "name": "StackChanOfficialBodyIOE",
+  "version": "1.0.0",
+  "description": "Unmodified IO expander from m5stack/StackChan 28b9f0c8bd6acd81cb3c70f1a93c3e373b39d400",
+  "license": "MIT",
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

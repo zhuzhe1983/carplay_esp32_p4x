@@ -1,10 +1,15 @@
 #include "audio_output.h"
 #include "airplay_audio_sink.h"
-/* Maps AirPlay streams to playback lanes: type 101 (navigation) to lane 1,
- * everything else to lane 0. A new stream on a lane replaces the old one;
- * writes from the replaced stream are refused. */
+/* A new stream of the same kind replaces its predecessor; stale generations
+ * cannot write or close the replacement. Wireless AAC music stays independent
+ * of a retained/replaced type100 Siri or call stream. */
 static uint64_t owners[TAB5_AUDIO_LANES],next_generation;
-static unsigned lane_for(unsigned type) { return type==101?1u:0u; }
+static unsigned lane_for(unsigned type) {
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+    if(type==102) return 2u;
+#endif
+    return type==101?1u:0u;
+}
 static uint64_t open_stream(unsigned type,unsigned rate,unsigned channels) {
     const unsigned lane=lane_for(type);
     if(++next_generation==0) ++next_generation;

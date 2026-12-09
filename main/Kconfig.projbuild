@@ -1,4 +1,22 @@
-menu "CarPlay Sila P4C5"
+menu "CarPlay receiver"
+
+config COREP4X_USB_BT_PROBE
+    bool "CoreP4X USB Bluetooth HCI controller preflight"
+    depends on BOARD_M5STACK_COREP4X
+    default y
+    help
+        Discover a standard USB Bluetooth HCI interface and check Reset,
+        version, Classic features, buffers and controller address. This is
+        preparation for CSR8510/BCM20702 hardware testing, not wireless CarPlay.
+        No Bluetooth pairing or wireless service is advertised.
+
+config COREP4X_WIRELESS_CARPLAY
+    bool "CoreP4X external USB Classic Bluetooth host"
+    depends on COREP4X_USB_BT_PROBE && BT_BLUEDROID_ENABLED && BT_CLASSIC_ENABLED
+    default y if ESP_WIFI_REMOTE_ENABLED
+    help
+        Runs the host-only Classic Bluetooth stack over the external USB HCI
+        controller. Wireless discovery is gated by the Wi-Fi and iAP2 owner.
 
 config SILA_BOARD_DIAGNOSTICS
     bool "Run boot-time board media diagnostics (test build only)"
@@ -9,11 +27,14 @@ config SILA_BOARD_DIAGNOSTICS
         Leave disabled for the normal firmware; the fixture is then excluded.
 
 config TAB5_VIDEO_PROFILE_HEIGHT
-    int "Requested CarPlay video height (192, 240, 288, 360, 384, 480 or 576)"
+    int "Requested CarPlay video height"
+    default 320 if BOARD_M5STACK_COREP4X
     default 240
     help
         A new value starts one trial. If the stream cannot keep up, or the trial
-        ends before it is judged, the firmware returns to 1024x192.
+        ends before it is judged, the firmware returns to the board's safe profile.
+        Sila: 192, 240, 288, 360, 384, 480 or 576 (safe: 1024x192).
+        CoreP4X: 320, 400 or 480 (safe: 320x320).
 
 config TAB5_IAP2_NCM_INTERFACE
     int "Verified phone NCM control interface (-1 = unconfigured)"

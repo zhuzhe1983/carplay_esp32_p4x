@@ -21,7 +21,7 @@
 #include "esp_private/panic_internal.h"
 #include "esp32p4/rom/cache.h"
 #include "riscv/rvruntime-frames.h"
-#include "bsp/sila_p4c5.h"
+#include "bsp/board.h"
 
 static const char *TAG = "SDLOG";
 

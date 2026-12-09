@@ -70,6 +70,8 @@ def package(build, output, auth, version):
         raise RuntimeError('构建产物来自另一个工程目录')
     config = resolve_build_file(build, description['config_file'])
     sdkconfig = parse_config(config)
+    if sdkconfig.get('CONFIG_BOARD_M5STACK_COREP4X') == 'y':
+        raise RuntimeError('release.py 仅打包 Sila；CoreP4X 请使用独立构建目录中的 idf.py flash')
     if sdkconfig.get('CONFIG_SILA_BOARD_DIAGNOSTICS') == 'y':
         raise RuntimeError('硬件诊断构建不能作为普通固件发布；请切回默认关闭诊断的构建')
     cache = (build / 'CMakeCache.txt').read_text().splitlines()

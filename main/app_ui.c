@@ -1,5 +1,5 @@
 #include "app_ui.h"
-#include "bsp/sila_p4c5.h"
+#include "bsp/board.h"
 #include "carplay_video_profile.h"
 #include "driver/ppa.h"
 #include "esp_cache.h"
@@ -15,6 +15,18 @@
 #include "esp_app_desc.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#if CONFIG_BOARD_M5STACK_COREP4X
+#include "stackchan_ui.h"
+#include "corep4x_stackchan.h"
+#include "corep4x_display_options.h"
+#include "esp_system.h"
+#endif
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+#include "corep4x_bt.h"
+static lv_obj_t *bt_overlay,*bt_pair_number;
+static bool bt_dialog_open;
+static uint32_t bt_number_shown;
+#endif
 #include <stdio.h>
 #include <string.h>
 /* Product UI: night-friendly neutrals, one accent, 8 px spacing.
@@ -25,7 +37,17 @@
 #define UI_ACCENT 0x70c6ad
 #define UI_ERROR 0xffb6a3
 #define TOUCH_READ_MS 10
+#if CONFIG_BOARD_M5STACK_COREP4X
+#define UI_FONT (&lv_font_montserrat_20)
+#define UI_HEADING_FONT (&lv_font_montserrat_28)
+#else
+#define UI_FONT (&lv_font_montserrat_28)
+#define UI_HEADING_FONT (&lv_font_montserrat_40)
+#endif
+static bool compact;
+static int margin;
 static lv_obj_t *title,*detail,*mode,*brand;
+static lv_obj_t *local_settings_button;
 static lv_obj_t *pair_button,*pair_overlay,*pair_confirm,*pair_condition;
 static cp_stage ui_stage=CP_DETACHED;
 static bool pair_dialog_open,pair_busy;
@@ -44,13 +66,24 @@ static cp_touch touch;
 static uint16_t scale_x_q4,scale_y_q4;
 static tab5_touch_sink sink;
 static void *sink_context;
-/* Local settings page, opened from the CarPlay "Tab5 设置" icon (requestUI).
- * While it is open, video is not drawn and touches stay on Tab5. */
+/* Local settings page, opened from the CarPlay settings icon (requestUI).
+ * While it is open, video is not drawn and touches stay on the receiver. */
 #define SETTINGS_NAMESPACE "tab5_ui"
 #define VOLUME_DEFAULT 30
 #define BRIGHTNESS_DEFAULT 40
 #define BRIGHTNESS_MIN 10
 static lv_obj_t *settings,*volume_value,*brightness_value;
+#if CONFIG_BOARD_M5STACK_COREP4X
+static lv_obj_t *setting_pages[4];
+static void settings_tab(lv_event_t *event)
+{
+    const unsigned selected=(unsigned)(uintptr_t)lv_event_get_user_data(event);
+    for(unsigned i=0;i<4;++i) {
+        if(i==selected) lv_obj_remove_flag(setting_pages[i],LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(setting_pages[i],LV_OBJ_FLAG_HIDDEN);
+    }
+}
+#endif
 static bool settings_open;
 /* The BSP keeps its panel handle private; bsp_display_start() is its only caller. */
 lv_display_t *__real_lvgl_port_add_disp_dsi(const lvgl_port_display_cfg_t *,const lvgl_port_display_dsi_cfg_t *);
@@ -88,9 +121,9 @@ static void touch_callback(lv_event_t *event)
 static lv_obj_t *label(lv_obj_t *screen,const char *text,int y,uint32_t color)
 {
     lv_obj_t *obj=lv_label_create(screen); lv_label_set_text(obj,text);
-    lv_obj_set_width(obj,width-96); lv_obj_set_pos(obj,48,y);
+    lv_obj_set_width(obj,width-2*margin); lv_obj_set_pos(obj,margin,y);
     lv_obj_set_style_text_color(obj,lv_color_hex(color),0);
-    lv_obj_set_style_text_font(obj,&lv_font_montserrat_28,0);
+    lv_obj_set_style_text_font(obj,UI_FONT,0);
     lv_label_set_long_mode(obj,LV_LABEL_LONG_WRAP); return obj;
 }
 static bool pair_entry_enabled(void)
@@ -125,7 +158,7 @@ static void pair_refresh(void)
         if(closing && !pair_wait_at) pair_wait_at=esp_timer_get_time();
         if(!closing) pair_wait_at=0;
         const bool stuck=pair_wait_at && esp_timer_get_time()-pair_wait_at>15000000;
-        lv_label_set_text(pair_condition,stuck?"Connection not closed. Restart Tab5 and try again.":
+        lv_label_set_text(pair_condition,stuck?"Connection not closed. Restart the receiver and try again.":
                           closing?"Finishing the connection. Please wait...":
                           "Unplug your iPhone first.");
         lv_obj_set_style_text_color(pair_condition,lv_color_hex(UI_ERROR),0);
@@ -161,7 +194,7 @@ static lv_obj_t *pair_action(lv_obj_t *parent,const char *text,int action,bool d
 {
     lv_obj_t *button=lv_button_create(parent);
     lv_obj_remove_style_all(button);
-    lv_obj_set_size(button,224,64);
+    lv_obj_set_size(button,compact?188:224,compact?56:64);
     lv_obj_set_style_radius(button,8,0);
     lv_obj_set_style_bg_color(button,lv_color_hex(danger?UI_ERROR:UI_BG),0);
     lv_obj_set_style_bg_opa(button,LV_OPA_COVER,0);
@@ -172,7 +205,7 @@ static lv_obj_t *pair_action(lv_obj_t *parent,const char *text,int action,bool d
     lv_obj_set_style_opa(button,LV_OPA_40,LV_STATE_DISABLED);
     lv_obj_t *caption=lv_label_create(button);
     lv_label_set_text(caption,text);
-    lv_obj_set_style_text_font(caption,&lv_font_montserrat_28,0);
+    lv_obj_set_style_text_font(caption,UI_FONT,0);
     lv_obj_set_style_text_color(caption,lv_color_hex(danger?UI_BG:UI_TEXT),0);
     lv_obj_center(caption);
     lv_obj_add_event_cb(button,pair_event,LV_EVENT_CLICKED,(void *)(intptr_t)action);
@@ -181,7 +214,7 @@ static lv_obj_t *pair_action(lv_obj_t *parent,const char *text,int action,bool d
 static void build_pairing(lv_obj_t *screen)
 {
     pair_button=pair_action(screen,"Clear pairing",1,false);
-    lv_obj_align(pair_button,LV_ALIGN_BOTTOM_RIGHT,-48,-48);
+    lv_obj_align(pair_button,LV_ALIGN_BOTTOM_RIGHT,-margin,-margin);
     pair_overlay=lv_obj_create(screen);
     lv_obj_remove_style_all(pair_overlay);
     lv_obj_set_size(pair_overlay,width,height);
@@ -191,8 +224,8 @@ static void build_pairing(lv_obj_t *screen)
     lv_obj_add_flag(pair_overlay,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(pair_overlay,pair_event,LV_EVENT_CLICKED,(void *)0);
     lv_obj_t *dialog=lv_obj_create(pair_overlay);
-    lv_obj_set_size(dialog,width-192,432); lv_obj_center(dialog);
-    lv_obj_set_style_pad_all(dialog,32,0);
+    lv_obj_set_size(dialog,compact?width-32:width-192,432); lv_obj_center(dialog);
+    lv_obj_set_style_pad_all(dialog,compact?16:32,0);
     lv_obj_set_style_radius(dialog,12,0);
     lv_obj_set_style_bg_color(dialog,lv_color_hex(UI_BG),0);
     lv_obj_set_style_border_color(dialog,lv_color_hex(UI_MUTED),0);
@@ -200,18 +233,18 @@ static void build_pairing(lv_obj_t *screen)
     lv_obj_remove_flag(dialog,LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_t *heading=lv_label_create(dialog);
     lv_label_set_text(heading,"Clear phone pairing?");
-    lv_obj_set_style_text_font(heading,&lv_font_montserrat_40,0);
+    lv_obj_set_style_text_font(heading,UI_HEADING_FONT,0);
     lv_obj_set_style_text_color(heading,lv_color_hex(UI_TEXT),0);
     lv_obj_t *body=lv_label_create(dialog);
-    lv_obj_set_width(body,lv_pct(100)); lv_obj_set_pos(body,0,64);
-    lv_label_set_text(body,"Remove all phone trust records saved on Sila.\nYour iPhone will need to trust Sila again.\nVolume and brightness settings are kept.");
-    lv_obj_set_style_text_font(body,&lv_font_montserrat_28,0);
+    lv_obj_set_width(body,lv_pct(100)); lv_obj_set_pos(body,0,compact?56:64);
+    lv_label_set_text(body,"Remove saved phone trust records.\nTrust this receiver again on your iPhone.\nVolume and brightness are kept.");
+    lv_obj_set_style_text_font(body,UI_FONT,0);
     lv_obj_set_style_text_color(body,lv_color_hex(UI_MUTED),0);
     pair_condition=lv_label_create(dialog);
     lv_obj_set_width(pair_condition,lv_pct(100)); lv_obj_set_pos(pair_condition,0,200);
-    lv_obj_set_style_text_font(pair_condition,&lv_font_montserrat_28,0);
+    lv_obj_set_style_text_font(pair_condition,UI_FONT,0);
     lv_obj_t *cancel=pair_action(dialog,"Cancel",0,false);
-    lv_obj_align(cancel,LV_ALIGN_BOTTOM_RIGHT,-248,0);
+    lv_obj_align(cancel,LV_ALIGN_BOTTOM_RIGHT,compact?-204:-248,0);
     pair_confirm=pair_action(dialog,"Clear pairing",2,true);
     lv_obj_align(pair_confirm,LV_ALIGN_BOTTOM_RIGHT,0,0);
     pair_close(); pair_refresh();
@@ -258,6 +291,9 @@ static void leave_video(void);
 static void close_settings(void)
 {
     if(!settings_open) return;
+#if CONFIG_BOARD_M5STACK_COREP4X
+    stackchan_ui_close_test();
+#endif
     settings_open=false;
     lv_obj_add_flag(settings,LV_OBJ_FLAG_HIDDEN);
     /* CarPlay sends frames only when its screen changes; ask for a full one so
@@ -280,25 +316,76 @@ static void open_settings(void)
     lv_obj_invalidate(lv_screen_active());
     ESP_LOGI("SETTINGS","opened from CarPlay");
 }
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+static void bt_pair_decision(lv_event_t *event)
+{
+    if(lv_event_get_code(event)==LV_EVENT_CLICKED)
+        corep4x_bt_confirm(lv_event_get_user_data(event)!=NULL);
+}
+static void bt_pair_refresh(void)
+{
+    corep4x_bt_status status; corep4x_bt_get_status(&status);
+    if(!status.pairing_pending) {
+        if(bt_overlay) lv_obj_add_flag(bt_overlay,LV_OBJ_FLAG_HIDDEN);
+        if(bt_dialog_open) airplay_control_port_request_main_screen_keyframe();
+        bt_dialog_open=false; return;
+    }
+    if(!bt_overlay) {
+        bt_overlay=lv_obj_create(lv_screen_active());
+        lv_obj_set_size(bt_overlay,width,height); lv_obj_set_pos(bt_overlay,0,0);
+        lv_obj_set_style_bg_color(bt_overlay,lv_color_hex(UI_BG),0);
+        lv_obj_set_style_pad_all(bt_overlay,32,0);
+        lv_obj_t *caption=lv_label_create(bt_overlay);
+        lv_label_set_text(caption,"Pair iPhone"); lv_obj_set_style_text_font(caption,UI_HEADING_FONT,0);
+        lv_obj_align(caption,LV_ALIGN_TOP_MID,0,12);
+        lv_obj_t *explanation=lv_label_create(bt_overlay);
+        lv_label_set_text(explanation,"Confirm the same number\non your iPhone.");
+        lv_obj_set_style_text_font(explanation,UI_FONT,0); lv_obj_align(explanation,LV_ALIGN_TOP_MID,0,86);
+        bt_pair_number=lv_label_create(bt_overlay); lv_obj_set_style_text_font(bt_pair_number,UI_HEADING_FONT,0);
+        lv_obj_align(bt_pair_number,LV_ALIGN_CENTER,0,0);
+        for(unsigned i=0;i<2;++i) {
+            lv_obj_t *button=lv_button_create(bt_overlay); lv_obj_set_size(button,168,64);
+            lv_obj_align(button,i?LV_ALIGN_BOTTOM_RIGHT:LV_ALIGN_BOTTOM_LEFT,0,-16);
+            lv_obj_add_event_cb(button,bt_pair_decision,LV_EVENT_CLICKED,i?(void *)1:NULL);
+            lv_obj_t *label=lv_label_create(button); lv_label_set_text(label,i?"Pair":"Cancel");
+            lv_obj_set_style_text_font(label,UI_FONT,0); lv_obj_center(label);
+        }
+    }
+    if(!bt_dialog_open || bt_number_shown!=status.pairing_number) {
+        char number[8]; snprintf(number,sizeof(number),"%06lu",(unsigned long)status.pairing_number);
+        lv_label_set_text(bt_pair_number,number); bt_number_shown=status.pairing_number;
+        ESP_LOGI("BT_PAIR","Compare %s on iPhone and CoreP4X, then tap Pair",number);
+    }
+    bt_dialog_open=true; leave_video(); lv_obj_remove_flag(bt_overlay,LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(bt_overlay);
+}
+#endif
 static void settings_timer(lv_timer_t *timer)
 {
     (void)timer;
     if(airplay_host_ui_take()) open_settings();
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+    bt_pair_refresh();
+#endif
+#if CONFIG_BOARD_M5STACK_COREP4X
+    if(settings_open) stackchan_ui_refresh();
+#endif
 }
 static lv_obj_t *settings_row(lv_obj_t *parent,const char *name,int y,int value,int low,lv_obj_t **value_label,bool is_volume)
 {
     lv_obj_t *caption=lv_label_create(parent); lv_label_set_text(caption,name);
     lv_obj_set_style_text_color(caption,lv_color_hex(UI_TEXT),0);
-    lv_obj_set_style_text_font(caption,&lv_font_montserrat_28,0);
-    lv_obj_set_pos(caption,96,y);
+    lv_obj_set_style_text_font(caption,UI_FONT,0);
+    lv_obj_set_pos(caption,compact?32:96,y);
     *value_label=lv_label_create(parent);
     lv_obj_set_style_text_color(*value_label,lv_color_hex(UI_MUTED),0);
-    lv_obj_set_style_text_font(*value_label,&lv_font_montserrat_28,0);
-    lv_obj_align(*value_label,LV_ALIGN_TOP_RIGHT,-96,y);
+    lv_obj_set_style_text_font(*value_label,UI_FONT,0);
+    lv_obj_align(*value_label,LV_ALIGN_TOP_RIGHT,compact?-32:-96,y);
     show_percent(*value_label,value);
     lv_obj_t *slider=lv_slider_create(parent);
     lv_slider_set_range(slider,low,100); lv_slider_set_value(slider,value,LV_ANIM_OFF);
-    lv_obj_set_size(slider,width-192-48,24); lv_obj_set_pos(slider,96+24,y+64);
+    const int inset=compact?32:96;
+    lv_obj_set_size(slider,width-2*inset-48,24); lv_obj_set_pos(slider,inset+24,y+64);
     lv_obj_set_ext_click_area(slider,32);
     lv_obj_set_style_bg_color(slider,lv_color_hex(UI_ACCENT),LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(slider,lv_color_hex(UI_ACCENT),LV_PART_KNOB);
@@ -307,6 +394,70 @@ static lv_obj_t *settings_row(lv_obj_t *parent,const char *name,int y,int value,
     lv_obj_add_event_cb(slider,slider_event,LV_EVENT_RELEASED,is_volume?(void *)1:NULL);
     return slider;
 }
+#if CONFIG_BOARD_M5STACK_COREP4X
+static void local_settings_event(lv_event_t *event) { (void)event; open_settings(); }
+static lv_obj_t *video_resolution,*video_scale,*video_save_status;
+static void video_restart(lv_timer_t *timer)
+{
+    (void)timer; esp_restart();
+}
+static void video_save(lv_event_t *event)
+{
+    const unsigned resolution=lv_dropdown_get_selected(video_resolution),scale=lv_dropdown_get_selected(video_scale);
+    const esp_err_t e=corep4x_display_save(resolution,scale);
+    if(e!=ESP_OK) {
+        lv_label_set_text(video_save_status,"Couldn't save. Please try again.");
+        return;
+    }
+    if(!lv_event_get_user_data(event)) {
+        lv_label_set_text(video_save_status,"Saved. Applies after receiver restart.");
+        return;
+    }
+    (void)stackchan_set_mode(SC_STOP);
+    lv_timer_t *restart=lv_timer_create(video_restart,500,NULL);
+    if(!restart) { lv_label_set_text(video_save_status,"Saved. Restart the receiver to apply.");return; }
+    lv_timer_set_repeat_count(restart,1);
+    lv_obj_add_state(lv_event_get_target(event),LV_STATE_DISABLED);
+    lv_label_set_text(video_save_status,"Saved. Restarting receiver...");
+}
+static lv_obj_t *video_label(lv_obj_t *parent,const char *text,int y)
+{
+    lv_obj_t *caption=lv_label_create(parent); lv_label_set_text(caption,text);
+    lv_obj_set_pos(caption,24,y); lv_obj_set_width(caption,width-48);
+    lv_obj_set_style_text_font(caption,UI_FONT,0);
+    lv_obj_set_style_text_color(caption,lv_color_hex(UI_TEXT),0);
+    return caption;
+}
+static lv_obj_t *video_dropdown(lv_obj_t *parent,const char *options,int y,unsigned selected)
+{
+    lv_obj_t *dropdown=lv_dropdown_create(parent);lv_dropdown_set_options(dropdown,options);
+    lv_obj_set_pos(dropdown,24,y);lv_obj_set_size(dropdown,width-48,44);
+    lv_obj_set_style_text_font(dropdown,UI_FONT,0);lv_dropdown_set_selected(dropdown,selected);
+    return dropdown;
+}
+static void build_video_settings(lv_obj_t *parent)
+{
+    lv_obj_remove_flag(parent,LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *caption=video_label(parent,"",0);
+    lv_label_set_text_fmt(caption,"Resolution (active: %s)",carplay_video_profile_current()->label);
+    video_resolution=video_dropdown(parent,"320 x 320 - smooth\n400 x 400 - trial\n480 x 480 - trial",28,
+                                    corep4x_display_pending_profile_index());
+    video_label(parent,"Layout size request (trial)",80);
+    video_scale=video_dropdown(parent,"Normal\nLarger (iPhone dependent)\nLargest (iPhone dependent)",108,
+                              corep4x_display_pending_scale_index());
+    static const char *scales[]={"normal","large","extra large"};
+    video_save_status=video_label(parent,"",160);
+    lv_label_set_text_fmt(video_save_status,"Saved size: %s\niPhone may ignore size requests.",scales[corep4x_display_scale_index()]);
+    for(unsigned i=0;i<2;++i) {
+        lv_obj_t *action=lv_button_create(parent);lv_obj_set_pos(action,24+(int)i*220,216);lv_obj_set_size(action,212,48);
+        lv_obj_set_style_bg_color(action,lv_color_hex(i?UI_ACCENT:0x24413e),0);
+        lv_obj_t *caption=lv_label_create(action);lv_label_set_text(caption,i?"Save & restart":"Save");
+        lv_obj_set_style_text_font(caption,UI_FONT,0);lv_obj_center(caption);
+        if(i) lv_obj_set_style_text_color(caption,lv_color_hex(UI_BG),0);
+        lv_obj_add_event_cb(action,video_save,LV_EVENT_CLICKED,(void *)(uintptr_t)i);
+    }
+}
+#endif
 static void build_settings(lv_obj_t *screen,int volume,int brightness)
 {
     settings=lv_obj_create(screen);
@@ -316,18 +467,40 @@ static void build_settings(lv_obj_t *screen,int volume,int brightness)
     lv_obj_set_style_bg_opa(settings,LV_OPA_COVER,0);
     lv_obj_add_flag(settings,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(settings,LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_t *heading=lv_label_create(settings); lv_label_set_text(heading,"Sila Settings");
+    lv_obj_t *heading=lv_label_create(settings); lv_label_set_text(heading,BSP_SETTINGS_TITLE);
     lv_obj_set_style_text_color(heading,lv_color_hex(UI_ACCENT),0);
-    lv_obj_set_style_text_font(heading,&lv_font_montserrat_40,0);
-    lv_obj_set_pos(heading,64,24);
+    lv_obj_set_style_text_font(heading,UI_HEADING_FONT,0);
+    lv_obj_set_pos(heading,compact?24:64,24);
+#if CONFIG_BOARD_M5STACK_COREP4X
+    const char *tabs[]={"Device","Body","Wi-Fi","Video"};
+    for(unsigned i=0;i<4;++i) {
+        lv_obj_t *tab=lv_button_create(settings);
+        lv_obj_set_pos(tab,12+(int)i*116,64); lv_obj_set_size(tab,108,40);
+        lv_obj_set_style_bg_color(tab,lv_color_hex(0x24413e),0);
+        lv_obj_t *caption=lv_label_create(tab); lv_label_set_text(caption,tabs[i]);
+        lv_obj_set_style_text_font(caption,UI_FONT,0); lv_obj_center(caption);
+        lv_obj_add_event_cb(tab,settings_tab,LV_EVENT_CLICKED,(void *)(uintptr_t)i);
+        setting_pages[i]=lv_obj_create(settings);
+        lv_obj_remove_style_all(setting_pages[i]);
+        lv_obj_set_pos(setting_pages[i],0,112); lv_obj_set_size(setting_pages[i],width,264);
+        if(i) lv_obj_add_flag(setting_pages[i],LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_obj_remove_flag(setting_pages[0],LV_OBJ_FLAG_SCROLLABLE);
+    settings_row(setting_pages[0],"Volume",0,volume,0,&volume_value,true);
+    settings_row(setting_pages[0],"Brightness",124,brightness,BRIGHTNESS_MIN,&brightness_value,false);
+    stackchan_ui_body(setting_pages[1],width);
+    stackchan_ui_network(setting_pages[2],width);
+    build_video_settings(setting_pages[3]);
+#else
     settings_row(settings,"Volume",104,volume,0,&volume_value,true);
     settings_row(settings,"Brightness",228,brightness,BRIGHTNESS_MIN,&brightness_value,false);
+#endif
     lv_obj_t *back=lv_button_create(settings);
     lv_obj_set_size(back,360,64); lv_obj_align(back,LV_ALIGN_BOTTOM_MID,0,-24);
     lv_obj_set_style_bg_color(back,lv_color_hex(UI_ACCENT),0);
     lv_obj_t *text=lv_label_create(back); lv_label_set_text(text,LV_SYMBOL_LEFT "  Back to CarPlay");
     lv_obj_set_style_text_color(text,lv_color_hex(UI_BG),0);
-    lv_obj_set_style_text_font(text,&lv_font_montserrat_28,0);
+    lv_obj_set_style_text_font(text,UI_FONT,0);
     lv_obj_center(text);
     lv_obj_add_event_cb(back,back_event,LV_EVENT_CLICKED,NULL);
     lv_obj_add_flag(settings,LV_OBJ_FLAG_HIDDEN);
@@ -349,23 +522,24 @@ esp_err_t tab5_ui_init(void)
     if(e==ESP_OK) e=ppa_register_client(&client,&scaler);
     if(e!=ESP_OK) return e;
     if(!bsp_display_lock(1000)) return ESP_ERR_TIMEOUT;
-    bsp_display_rotate(display,LV_DISPLAY_ROTATION_90);
+    bsp_display_rotate(display,(lv_display_rotation_t)(BSP_LCD_ROTATION_DEGREES/90));
     /* CarPlay scrolling follows the touch reports, so read faster than LVGL's 33 ms. */
     lv_indev_t *input=bsp_display_get_input_dev();
     if(input && lv_indev_get_read_timer(input)) lv_timer_set_period(lv_indev_get_read_timer(input),TOUCH_READ_MS);
     width=lv_display_get_horizontal_resolution(display); height=lv_display_get_vertical_resolution(display);
+    compact=width<640; margin=compact?24:48;
     lv_obj_t *screen=lv_screen_active();
     lv_obj_set_style_bg_color(screen,lv_color_hex(UI_BG),0);
-    brand=label(screen,"Sila / CarPlay",32,UI_ACCENT);
-    title=label(screen,"Connect your iPhone",height/2-64,UI_TEXT);
-    lv_obj_set_style_text_font(title,&lv_font_montserrat_40,0);
-    detail=label(screen,"Connect an unlocked iPhone via the powered USB host port.",height/2,UI_MUTED);
+    brand=label(screen,BSP_CARPLAY_NAME,compact?24:32,UI_ACCENT);
+    title=label(screen,"Connect your iPhone",compact?120:height/2-64,UI_TEXT);
+    lv_obj_set_style_text_font(title,UI_HEADING_FONT,0);
+    detail=label(screen,"Connect an unlocked iPhone via the powered USB host port.",compact?180:height/2,UI_MUTED);
     mode=label(screen,"",height-64,UI_MUTED);
     lv_label_set_text_fmt(mode,"v%s",esp_app_get_description()->version);
     lv_obj_set_style_bg_color(mode,lv_color_hex(UI_BG),0);
     lv_obj_set_style_bg_opa(mode,LV_OPA_COVER,0);
     lv_obj_set_style_pad_all(mode,8,0);
-    lv_obj_set_width(mode,width-400);
+    lv_obj_set_width(mode,compact?width-280:width-400);
     lv_obj_add_flag(screen,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(screen,touch_callback,LV_EVENT_ALL,NULL);
     /* NVS is shared with pairing; initializing twice is harmless and never erases. */
@@ -375,6 +549,14 @@ esp_err_t tab5_ui_init(void)
     tab5_audio_set_volume(volume);
     build_settings(screen,volume,brightness);
     build_pairing(screen);
+#if CONFIG_BOARD_M5STACK_COREP4X
+    lv_obj_t *local_settings=lv_button_create(screen); local_settings_button=local_settings;
+    lv_obj_set_size(local_settings,188,56); lv_obj_set_pos(local_settings,24,328);
+    lv_obj_set_style_bg_color(local_settings,lv_color_hex(0x24413e),0);
+    lv_obj_t *local_caption=lv_label_create(local_settings); lv_label_set_text(local_caption,"Device settings");
+    lv_obj_set_style_text_font(local_caption,UI_FONT,0); lv_obj_center(local_caption);
+    lv_obj_add_event_cb(local_settings,local_settings_event,LV_EVENT_CLICKED,NULL);
+#endif
     lv_timer_create(settings_timer,100,NULL);
     lv_timer_create(pairing_timer,100,NULL);
     ESP_LOGI("SETTINGS","volume=%d brightness=%d",volume,brightness);
@@ -442,11 +624,20 @@ void tab5_ui_status(cp_stage stage,cp_error error)
                       stage==CP_DETACHED?"Connect your iPhone":cp_stage_name(stage)); lv_label_set_text(detail,hint);
     lv_obj_set_style_text_color(detail,lv_color_hex(error?UI_ERROR:UI_MUTED),0);
 
+    if(local_settings_button) {
+        if(stage==CP_STREAMING) lv_obj_add_flag(local_settings_button,LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_remove_flag(local_settings_button,LV_OBJ_FLAG_HIDDEN);
+    }
     if(stage==CP_STREAMING) lv_obj_add_flag(brand,LV_OBJ_FLAG_HIDDEN);
     else lv_obj_remove_flag(brand,LV_OBJ_FLAG_HIDDEN);
     if(stage!=CP_STREAMING) {
         deliver(cp_touch_cancel(&touch)); memset(&touch,0,sizeof(touch));
-        if(settings_open) { settings_open=false; lv_obj_add_flag(settings,LV_OBJ_FLAG_HIDDEN); }
+        if(settings_open) {
+#if CONFIG_BOARD_M5STACK_COREP4X
+            stackchan_ui_close_test();
+#endif
+            settings_open=false; lv_obj_add_flag(settings,LV_OBJ_FLAG_HIDDEN);
+        }
         leave_video();
     }
     pair_refresh();
@@ -461,21 +652,38 @@ bool tab5_ui_frame(const uint8_t *data,unsigned frame_width,unsigned frame_heigh
         const carplay_video_profile_t *profile=carplay_video_profile_current();
         if(!cp_touch_configure_ppa(&touch,width,height,frame_width,frame_height,profile->aspect_width,profile->aspect_height,&scale_x_q4,&scale_y_q4)) { bsp_display_unlock(); return false; }
     }
-    if(settings_open || pair_dialog_open || pair_busy) { bsp_display_unlock(); return true; }
+    if(settings_open || pair_dialog_open || pair_busy
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+        || bt_dialog_open
+#endif
+    ) { bsp_display_unlock(); return true; }
     const bool entering=!video_visible;
     enter_video();
     const cp_touch area=touch;
     const uint16_t sx=scale_x_q4,sy=scale_y_q4;
     bsp_display_unlock();
     if(entering || resized) clear_framebuffers();
-    /* ROTATION_90 maps landscape (x,y) to panel (y,1279-x), as LVGL's flush does.
+    /* Sila rotates landscape into the portrait panel; CoreP4X rotates 180 degrees for the StackChan mounting.
      * The coefficients match BT.601 limited range, the decoder's output so far. */
     const ppa_srm_oper_config_t operation={
         .in={.buffer=data,.pic_w=frame_width,.pic_h=frame_height,.block_w=frame_width,.block_h=frame_height,
              .srm_cm=PPA_SRM_COLOR_MODE_YUV420,.yuv_range=PPA_COLOR_RANGE_LIMIT,.yuv_std=PPA_COLOR_CONV_STD_RGB_YUV_BT601},
-        .out={.buffer=framebuffers[hidden_buffer],.buffer_size=(size_t)width*height*BSP_LCD_BYTES_PER_PIXEL,.pic_w=(uint32_t)height,.pic_h=(uint32_t)width,
-              .block_offset_x=(uint32_t)area.y,.block_offset_y=(uint32_t)(width-area.x-area.width),.srm_cm=PPA_SRM_COLOR_MODE_RGB888},
+        .out={.buffer=framebuffers[hidden_buffer],.buffer_size=(size_t)width*height*BSP_LCD_BYTES_PER_PIXEL,.pic_w=BSP_LCD_H_RES,.pic_h=BSP_LCD_V_RES,
+#if BSP_LCD_ROTATION_DEGREES == 90
+              .block_offset_x=(uint32_t)area.y,.block_offset_y=(uint32_t)(width-area.x-area.width),
+#elif BSP_LCD_ROTATION_DEGREES == 180
+              .block_offset_x=(uint32_t)(width-area.x-area.width),.block_offset_y=(uint32_t)(height-area.y-area.height),
+#else
+              .block_offset_x=(uint32_t)area.x,.block_offset_y=(uint32_t)area.y,
+#endif
+              .srm_cm=PPA_SRM_COLOR_MODE_RGB888},
+#if BSP_LCD_ROTATION_DEGREES == 90
         .rotation_angle=PPA_SRM_ROTATION_ANGLE_90,
+#elif BSP_LCD_ROTATION_DEGREES == 180
+        .rotation_angle=PPA_SRM_ROTATION_ANGLE_180,
+#else
+        .rotation_angle=PPA_SRM_ROTATION_ANGLE_0,
+#endif
         .scale_x=sx/16.0f,.scale_y=sy/16.0f,
         .mode=PPA_TRANS_MODE_BLOCKING,
     };
@@ -484,7 +692,7 @@ bool tab5_ui_frame(const uint8_t *data,unsigned frame_width,unsigned frame_heigh
     if(!bsp_display_lock(1000)) return false;
     /* A status change may have returned the screen to LVGL during the PPA pass. */
     if(video_visible) {
-        e=esp_lcd_panel_draw_bitmap(panel,0,0,height,width,framebuffers[hidden_buffer]);
+        e=esp_lcd_panel_draw_bitmap(panel,0,0,BSP_LCD_H_RES,BSP_LCD_V_RES,framebuffers[hidden_buffer]);
         if(e==ESP_OK) hidden_buffer^=1;
     }
     bsp_display_unlock(); return e==ESP_OK;

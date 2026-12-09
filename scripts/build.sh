@@ -10,9 +10,21 @@ if [[ "$(idf.py --version)" != 'ESP-IDF v5.5.3' ]]; then
   exit 1
 fi
 auth=OFF
-case "${1:-}" in
-  "") ;;
-  --software-auth) auth=ON ;;
-  *) echo 'Usage: scripts/build.sh [--software-auth]' >&2; exit 2 ;;
+board=sila
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --software-auth) auth=ON; shift ;;
+    --board)
+      [[ $# -ge 2 ]] || { echo '--board requires sila or corep4x' >&2; exit 2; }
+      board="$2"; shift 2 ;;
+    *) echo 'Usage: scripts/build.sh [--board sila|corep4x] [--software-auth]' >&2; exit 2 ;;
+  esac
+done
+case "$board" in
+  sila) idf.py -DCARPLAY_C6_ADDON=OFF -B build -DSDKCONFIG="$PWD/sdkconfig" -DSDKCONFIG_DEFAULTS=sdkconfig.defaults -DIDF_TARGET=esp32p4 -DTAB5_SOFTWARE_AUTH="$auth" build ;;
+  corep4x)
+    idf.py -DCARPLAY_C6_ADDON=ON -B build-corep4x -DSDKCONFIG="$PWD/build-corep4x/sdkconfig" \
+      '-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;config/corep4x.defaults' \
+      -DIDF_TARGET=esp32p4 -DTAB5_SOFTWARE_AUTH="$auth" build ;;
+  *) echo "Unknown board: $board (expected sila or corep4x)" >&2; exit 2 ;;
 esac
-idf.py -DIDF_TARGET=esp32p4 -DTAB5_SOFTWARE_AUTH="$auth" build

@@ -13,6 +13,7 @@
 
 #include "airplay_hid_descriptor.h"
 #include "carplay_video_profile.h"
+#include "bsp/board_config.h"
 #include "airplay_identity_port.h"
 #include "airplay_pair_setup.h"
 #include "airplay_pairing_store.h"
@@ -28,6 +29,29 @@ static const char *TAG = "airplay_identity";
 #define INFO_SYMBOL(height) \
     extern const uint8_t info_##height##_start[] asm("_binary_info_" #height "_plist_start"); \
     extern const uint8_t info_##height##_end[] asm("_binary_info_" #height "_plist_end");
+#if CONFIG_BOARD_M5STACK_COREP4X
+#include "corep4x_display_options.h"
+INFO_SYMBOL(320)
+INFO_SYMBOL(400)
+INFO_SYMBOL(480)
+INFO_SYMBOL(320_large)
+INFO_SYMBOL(320_xlarge)
+INFO_SYMBOL(400_large)
+INFO_SYMBOL(400_xlarge)
+INFO_SYMBOL(480_large)
+INFO_SYMBOL(480_xlarge)
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+INFO_SYMBOL(320_wireless)
+INFO_SYMBOL(320_large_wireless)
+INFO_SYMBOL(320_xlarge_wireless)
+INFO_SYMBOL(400_wireless)
+INFO_SYMBOL(400_large_wireless)
+INFO_SYMBOL(400_xlarge_wireless)
+INFO_SYMBOL(480_wireless)
+INFO_SYMBOL(480_large_wireless)
+INFO_SYMBOL(480_xlarge_wireless)
+#endif
+#else
 INFO_SYMBOL(192)
 INFO_SYMBOL(240)
 INFO_SYMBOL(288)
@@ -35,6 +59,7 @@ INFO_SYMBOL(360)
 INFO_SYMBOL(384)
 INFO_SYMBOL(480)
 INFO_SYMBOL(576)
+#endif
 
 #define IDENTITY_NAMESPACE "tab5_ap_id"
 #define IDENTITY_KEY "receiver"
@@ -64,9 +89,33 @@ static char s_public_key_hex[AIRPLAY_PUBLIC_KEY_HEX_BYTES + 1U];
 static uint8_t s_info_plist[AIRPLAY_INFO_MAX_BYTES];
 static size_t s_info_plist_len;
 static bool s_ready;
+static bool s_external_bluetooth;
+static bool s_wireless_audio;
+static esp_err_t prepare_info_plist(void);
+esp_err_t airplay_software_provider_set_bluetooth_address(const uint8_t address[6])
+{
+    if(!address) return ESP_ERR_INVALID_ARG;
+    unsigned nonzero=0,nonff=0;
+    for(unsigned i=0;i<6;++i) { nonzero|=address[i]; nonff|=(address[i]^0xff); }
+    if(!nonzero || !nonff) return ESP_ERR_INVALID_ARG;
+    char previous[sizeof(s_bluetooth_id)]; memcpy(previous,s_bluetooth_id,sizeof(previous));
+    snprintf(s_bluetooth_id,sizeof(s_bluetooth_id),"%02X:%02X:%02X:%02X:%02X:%02X",address[0],address[1],address[2],address[3],address[4],address[5]);
+    if(s_ready) {
+        esp_err_t rc=prepare_info_plist();
+        if(rc!=ESP_OK) {
+            memcpy(s_bluetooth_id,previous,sizeof(previous));
+            (void)prepare_info_plist(); return rc;
+        }
+    }
+    s_external_bluetooth=true; return ESP_OK;
+}
 
+#if CONFIG_BOARD_M5STACK_COREP4X
+static const char *const s_mdns_hostname = "corep4x-carplay";
+#else
 static const char *const s_mdns_hostname = "sila-carplay";
-static const char *const s_mdns_instance = "Sila CarPlay";
+#endif
+static const char *const s_mdns_instance = BSP_CARPLAY_NAME;
 static const char *const s_model = "ESP32";
 static const char *const s_protocol_version = "1.1";
 static const char *const s_pairing_code = CONFIG_AIRPLAY_PAIRING_CODE;
@@ -184,6 +233,7 @@ static esp_err_t format_device_id(void)
                    digest[0], digest[1], digest[2], digest[3], digest[4], digest[5]);
     memset(digest, 0, sizeof(digest));
 
+    if(!s_external_bluetooth) {
     uint8_t bluetooth_mac[6];
     esp_err_t err = esp_efuse_mac_get_default(bluetooth_mac);
     if (err != ESP_OK) return err;
@@ -194,6 +244,7 @@ static esp_err_t format_device_id(void)
                    bluetooth_mac[0], bluetooth_mac[1], bluetooth_mac[2],
                    bluetooth_mac[3], bluetooth_mac[4], bluetooth_mac[5]);
     memset(bluetooth_mac, 0, sizeof(bluetooth_mac));
+    }
 
     static const char k_hex[] = "0123456789abcdef";
     for (size_t i = 0U; i < sizeof(s_public_key); ++i) {
@@ -226,10 +277,39 @@ static bool replace_once(uint8_t *buffer, size_t buffer_len,
 
 static esp_err_t prepare_info_plist(void)
 {
+#if CONFIG_BOARD_M5STACK_COREP4X
+    const uint8_t *scale_starts[][3]={
+        {info_320_start,info_320_large_start,info_320_xlarge_start},
+        {info_400_start,info_400_large_start,info_400_xlarge_start},
+        {info_480_start,info_480_large_start,info_480_xlarge_start}};
+    const uint8_t *scale_ends[][3]={
+        {info_320_end,info_320_large_end,info_320_xlarge_end},
+        {info_400_end,info_400_large_end,info_400_xlarge_end},
+        {info_480_end,info_480_large_end,info_480_xlarge_end}};
+    const unsigned index=carplay_video_profile_index(),scale=corep4x_display_scale_index();
+    if(index>=3 || scale>=3) return ESP_ERR_INVALID_ARG;
+    const uint8_t *info_plist_start=scale_starts[index][scale],*info_plist_end=scale_ends[index][scale];
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+    if(s_wireless_audio) {
+        const uint8_t *wireless_starts[][3]={
+            {info_320_wireless_start,info_320_large_wireless_start,info_320_xlarge_wireless_start},
+            {info_400_wireless_start,info_400_large_wireless_start,info_400_xlarge_wireless_start},
+            {info_480_wireless_start,info_480_large_wireless_start,info_480_xlarge_wireless_start}};
+        const uint8_t *wireless_ends[][3]={
+            {info_320_wireless_end,info_320_large_wireless_end,info_320_xlarge_wireless_end},
+            {info_400_wireless_end,info_400_large_wireless_end,info_400_xlarge_wireless_end},
+            {info_480_wireless_end,info_480_large_wireless_end,info_480_xlarge_wireless_end}};
+        info_plist_start=wireless_starts[index][scale]; info_plist_end=wireless_ends[index][scale];
+    }
+#endif
+    ESP_LOGI(TAG,"CoreP4X display=%s scale=%u (phone chooses layout)",carplay_video_profile_current()->label,scale);
+#else
     const uint8_t *starts[]={info_192_start,info_240_start,info_288_start,info_360_start,info_384_start,info_480_start,info_576_start};
     const uint8_t *ends[]={info_192_end,info_240_end,info_288_end,info_360_end,info_384_end,info_480_end,info_576_end};
     unsigned index=carplay_video_profile_index();
+    if (index >= sizeof(starts) / sizeof(starts[0])) return ESP_ERR_INVALID_ARG;
     const uint8_t *info_plist_start=starts[index],*info_plist_end=ends[index];
+#endif
     const size_t template_len = (size_t)(info_plist_end - info_plist_start);
     if (template_len == 0U || template_len > sizeof(s_info_plist)) {
         return ESP_ERR_INVALID_SIZE;
@@ -382,5 +462,20 @@ esp_err_t airplay_software_provider_init(void)
              "software AirPlay identity ready id=%s deviceid=%s paired_controllers=%u; "
              "receiver seed is stored in NVS",
              s_pairing_id, s_device_id, (unsigned)paired_controller_count);
+    return ESP_OK;
+}
+
+esp_err_t airplay_software_provider_set_wireless_audio(bool enabled)
+{
+#if !CONFIG_COREP4X_WIRELESS_CARPLAY
+    if(enabled) return ESP_ERR_NOT_SUPPORTED;
+#endif
+    const bool previous=s_wireless_audio;
+    if(previous==enabled) return ESP_OK;
+    s_wireless_audio=enabled;
+    if(s_ready) {
+        esp_err_t rc=prepare_info_plist();
+        if(rc!=ESP_OK) { s_wireless_audio=previous; (void)prepare_info_plist(); return rc; }
+    }
     return ESP_OK;
 }

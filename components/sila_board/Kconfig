@@ -1,4 +1,13 @@
-menu "Sila P4C5 board"
+menu "CarPlay board support"
+    choice CARPLAY_BOARD
+        prompt "Board"
+        default BOARD_SILA_P4C5
+        config BOARD_SILA_P4C5
+            bool "Sila ESP32-P4 + C5 (6.2 inch)"
+        config BOARD_M5STACK_COREP4X
+            bool "M5Stack CoreP4X (2.64 inch)"
+    endchoice
+
     config BSP_LCD_DRAW_BUF_HEIGHT
         int "LVGL partial draw buffer height"
         default 64

@@ -58,6 +58,7 @@ struct iap2_core {
     iap2_core_state_cb_t state_cb;
     void *context;
     iap2_core_state_t state;
+    iap2_core_profile_t profile;
     uint8_t rx[IAP2_MAX_LINK_FRAME_BYTES];
     size_t rx_len;
     uint8_t csm_rx[IAP2_MAX_CSM_FRAME_BYTES];
@@ -221,7 +222,13 @@ static bool send_sync(iap2_core_t *core)
         12, 1, 2, /* file transfer session */
     };
     write_be16(payload + 2, IAP2_MAX_LINK_FRAME_BYTES);
-    return send_link_frame(core, payload, sizeof(payload), IAP2_CONTROL_SYNCHRONIZE,
+    size_t size=sizeof(payload);
+    if(core->profile!=IAP2_PROFILE_WIRED) {
+        /* A control-only wireless session. Normal link ACKs remain enabled:
+         * signature completion still requires the peer's actual link ACK. */
+        payload[12]=2; size=13;
+    }
+    return send_link_frame(core, payload, size, IAP2_CONTROL_SYNCHRONIZE,
                            IAP2_INITIAL_SEQUENCE, 0);
 }
 
@@ -497,6 +504,11 @@ iap2_core_t *iap2_core_create(iap2_core_tx_cb_t tx_cb,
     return core;
 }
 
+bool iap2_core_set_profile(iap2_core_t *core, iap2_core_profile_t profile)
+{
+    if(!core || core->state!=IAP2_CORE_IDLE || profile>IAP2_PROFILE_AIRPLAY) return false;
+    core->profile=profile; return true;
+}
 void iap2_core_destroy(iap2_core_t *core)
 {
     free(core);
@@ -540,6 +552,12 @@ bool iap2_core_start(iap2_core_t *core, uint64_t now_ms)
         return false;
     }
     core->marker_deadline_ms = now_ms + IAP2_MARKER_RESEND_MS;
+    if(core->profile==IAP2_PROFILE_AIRPLAY) {
+        core->marker_deadline_ms=0;
+        set_state(core,IAP2_CORE_NEGOTIATING,"reliable_tunnel_connected");
+        if(!send_sync(core)) { fail(core,"sync_send_failed"); return false; }
+        core->sync_deadline_ms=now_ms+IAP2_SYNC_RESEND_MS;
+    }
     return true;
 }
 

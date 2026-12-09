@@ -4,7 +4,8 @@
 #include <stdint.h>
 /* Install once before RTSP starts. Calls are serialized by the audio receiver.
  * open returns a nonzero local generation. Only authenticated PCM is delivered.
- * type is the AirPlay stream type: 100 main audio, 101 alternate (navigation). */
+ * type is the AirPlay stream type: 100 main audio, 101 alternate (navigation),
+ * 102 wireless AAC music. */
 typedef struct {
     uint64_t (*open)(unsigned type,unsigned rate,unsigned channels);
     bool (*write)(uint64_t generation,uint32_t timestamp,const uint8_t *,size_t);

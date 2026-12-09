@@ -30,6 +30,11 @@
 #include "lwip/tcp.h"
 #include "mbedtls/platform_util.h"
 #include "net_port.h"
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+#include "airplay_iap2_stream.h"
+#include <strings.h>
+#endif
+#include "net_port_address.h"
 
 #define RTSP_SERVER_TASK_STACK_BYTES 10240U
 #define RTSP_SERVER_TASK_PRIORITY 5U
@@ -234,16 +239,17 @@ static bool start_timing(uint16_t peer_port,
         *bound_port = airplay_timing_port_get_port(server->timing_port);
         return *bound_port != 0U;
     }
-    struct sockaddr_in6 peer;
+    struct sockaddr_storage peer;
     socklen_t peer_len = sizeof(peer);
     memset(&peer, 0, sizeof(peer));
     if (getpeername(server->client_fd, (struct sockaddr *)&peer, &peer_len) != 0 ||
-        peer.sin6_family != AF_INET6) {
+        !net_port_address_valid(&peer, peer_len)) {
         ESP_LOGW(TAG, "timing_setup=peer_address_unavailable errno=%d", errno);
         return false;
     }
     airplay_timing_port_config_t config = {
         .peer_address = peer,
+        .peer_address_length = peer_len,
         .peer_port = peer_port,
     };
     esp_err_t result = airplay_timing_port_start(&config, &server->timing_port);
@@ -326,13 +332,43 @@ static bool start_stream(const airplay_rtsp_pairing_t *pairing,const airplay_bpl
     airplay_bplist_object_t value; uint64_t type,id;
     if (airplay_bplist_dict_get(doc,entry,"type",&value)!=AIRPLAY_BPLIST_OK ||
         airplay_bplist_get_uint(doc,value,&type)!=AIRPLAY_BPLIST_OK) return false;
-    if (type==100 || type==101) {
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+    if(type==130 && net_port_selected_network()==NET_PORT_NETWORK_WIFI_AP) {
+        char uuid[40],seed[129]; size_t size=0;
+        if(airplay_bplist_dict_get(doc,entry,"clientTypeUUID",&value)!=AIRPLAY_BPLIST_OK ||
+           airplay_bplist_get_string(doc,value,uuid,sizeof(uuid),&size)!=AIRPLAY_BPLIST_OK ||
+           strcasecmp(uuid,AIRPLAY_IAP2_SERVICE_UUID)!=0) return false;
+        if(airplay_bplist_dict_get(doc,entry,"seed",&value)!=AIRPLAY_BPLIST_OK) return false;
+        airplay_bplist_type_t seed_type;
+        if(airplay_bplist_get_type(doc,value,&seed_type,NULL)!=AIRPLAY_BPLIST_OK) return false;
+        if(seed_type==AIRPLAY_BPLIST_INTEGER) {
+            uint64_t number;
+            if(airplay_bplist_get_uint(doc,value,&number)!=AIRPLAY_BPLIST_OK) return false;
+            const int n=snprintf(seed,sizeof(seed),"%llu",(unsigned long long)number);
+            if(n<0 || (size_t)n>=sizeof(seed)) return false;
+            size=(size_t)n;
+        } else if((seed_type==AIRPLAY_BPLIST_ASCII_STRING || seed_type==AIRPLAY_BPLIST_UNICODE_STRING)) {
+            if(airplay_bplist_get_string(doc,value,seed,sizeof(seed),&size)!=AIRPLAY_BPLIST_OK || size>128) return false;
+        } else return false;
+        ports->type=130; ports->connection_id=1;
+        esp_err_t rc=airplay_iap2_stream_start(pairing,seed,size,screen_stream_exited,context,&ports->data_port);
+        mbedtls_platform_zeroize(seed,sizeof(seed));
+        return rc==ESP_OK;
+    }
+#endif
+    if (type==100 || type==101
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+        || (type==102 && net_port_selected_network()==NET_PORT_NETWORK_WIFI_AP)
+#endif
+    ) {
         airplay_rtsp_server_t *server=context;
-        struct sockaddr_in6 peer; socklen_t peer_len=sizeof(peer);
+        struct sockaddr_storage peer; socklen_t peer_len=sizeof(peer);
         memset(&peer,0,sizeof(peer));
         const bool have_peer=server && server->client_fd>=0 &&
-            getpeername(server->client_fd,(struct sockaddr *)&peer,&peer_len)==0 && peer.sin6_family==AF_INET6;
-        return airplay_audio_start(pairing,doc,entry,have_peer?&peer:NULL,ports);
+            getpeername(server->client_fd,(struct sockaddr *)&peer,&peer_len)==0 &&
+            net_port_address_valid(&peer,peer_len);
+        if (!have_peer) return false;
+        return airplay_audio_start(pairing,doc,entry,&peer,peer_len,ports);
     }
     if (type!=110 && type!=111) {
         char keys[200]="";
@@ -349,10 +385,20 @@ static bool start_stream(const airplay_rtsp_pairing_t *pairing,const airplay_bpl
 }
 static void stop_stream(unsigned type,void *context) {
     (void)context;
-    if (!type || type==100 || type==101) airplay_audio_stop(type);
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+    if (!type || type==130) airplay_iap2_stream_stop();
+#endif
+    if (!type || type==100 || type==101 || type==102) airplay_audio_stop(type);
     if (!type || type==110) airplay_media_bridge_stop_typed_screen(110);
     if (!type || type==111) airplay_media_bridge_stop_typed_screen(111);
 }
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+static bool stream_active(uint64_t id,uint64_t type,void *context)
+{
+    (void)context;
+    return airplay_audio_stream_active(id,(unsigned)type);
+}
+#endif
 static airplay_rtsp_session_result_t create_session(
     airplay_rtsp_server_t *server,
     airplay_rtsp_session_t **out_session)
@@ -371,6 +417,9 @@ static airplay_rtsp_session_result_t create_session(
         .media_context = server,
         .start_stream = start_stream,
         .stop_stream = stop_stream,
+#if CONFIG_COREP4X_WIRELESS_CARPLAY
+        .is_stream_active=stream_active,
+#endif
     };
     return airplay_rtsp_session_create_borrowing_info_plist(&config,
                                                             out_session);
@@ -639,7 +688,7 @@ static void rtsp_server_task(void *argument)
     airplay_rtsp_server_t *server = argument;
     while (!server->stop_requested) {
         if (!wait_for_client(server->listener_fd)) continue;
-        struct sockaddr_in6 peer;
+        struct sockaddr_storage peer = {0};
         socklen_t peer_len = sizeof(peer);
         int client_fd = accept(server->listener_fd,
                                (struct sockaddr *)&peer, &peer_len);
@@ -650,11 +699,16 @@ static void rtsp_server_task(void *argument)
             }
             continue;
         }
+        if (!net_port_address_valid(&peer, peer_len)) {
+            close(client_fd);
+            continue;
+        }
         portENTER_CRITICAL(&s_server_mux);
         server->client_fd = client_fd;
         portEXIT_CRITICAL(&s_server_mux);
-        ESP_LOGI(TAG, "rtsp_peer=%s:%u", "NCM IPv6",
-                 (unsigned)ntohs(peer.sin6_port));
+        ESP_LOGI(TAG, "rtsp_peer=%s:%u",
+                 peer.ss_family == AF_INET6 ? "NCM IPv6" : "Wi-Fi IPv4",
+                 (unsigned)net_port_address_port(&peer));
         serve_client(server, client_fd);
         shutdown(client_fd, SHUT_RDWR);
         close(client_fd);
@@ -702,25 +756,28 @@ esp_err_t airplay_rtsp_server_start(
 
     esp_err_t control_result = airplay_control_port_init();
     if (control_result != ESP_OK) return control_result;
-    int listener_fd = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP);
+    struct sockaddr_storage address;
+    socklen_t address_len;
+    if (!net_port_local_address_native(&address, &address_len, AF_UNSPEC,
+                                        config->control_port == 0U ? AIRPLAY_RTSP_DEFAULT_PORT : config->control_port))
+        return ESP_ERR_INVALID_STATE;
+    int listener_fd = socket(address.ss_family, SOCK_STREAM, IPPROTO_TCP);
     if (listener_fd < 0) return ESP_FAIL;
     int reuse = 1;
     (void)setsockopt(listener_fd, SOL_SOCKET, SO_REUSEADDR,
                      &reuse, sizeof(reuse));
-    struct sockaddr_in6 address;
-    if (!net_port_local_address(&address, config->control_port == 0U ? AIRPLAY_RTSP_DEFAULT_PORT : config->control_port)) {
-        close(listener_fd); return ESP_ERR_INVALID_STATE;
-    }
-    if (bind(listener_fd, (struct sockaddr *)&address, sizeof(address)) != 0 ||
+    if (bind(listener_fd, (struct sockaddr *)&address, address_len) != 0 ||
         listen(listener_fd, 1) != 0) {
         ESP_LOGE(TAG, "rtsp_bind=failed errno=%d port=%u", errno,
-                 (unsigned)ntohs(address.sin6_port));
+                 (unsigned)net_port_address_port(&address));
         close(listener_fd);
         return ESP_FAIL;
     }
-    socklen_t address_len = sizeof(address);
+    address_len = sizeof(address);
     if (getsockname(listener_fd, (struct sockaddr *)&address,
-                    &address_len) != 0) {
+                    &address_len) != 0 ||
+        !net_port_address_valid(&address, address_len) ||
+        net_port_address_port(&address) == 0U) {
         close(listener_fd);
         return ESP_FAIL;
     }
@@ -749,7 +806,7 @@ esp_err_t airplay_rtsp_server_start(
     server->config.info_plist = server->info_plist;
     server->listener_fd = listener_fd;
     server->client_fd = -1;
-    server->port = ntohs(address.sin6_port);
+    server->port = net_port_address_port(&address);
     server->stopped = xSemaphoreCreateBinary();
     if (server->stopped == NULL) {
         close(listener_fd);
@@ -779,7 +836,8 @@ esp_err_t airplay_rtsp_server_start(
         return ESP_ERR_NO_MEM;
     }
     *out_server = server;
-    ESP_LOGI(TAG, "rtsp_listener=ready ipv6 port=%u state_memory=%s state_bytes=%u plist_memory=%s plist_capacity=%u free_internal=%u largest_internal=%u free_psram=%u",
+    ESP_LOGI(TAG, "rtsp_listener=ready %s port=%u state_memory=%s state_bytes=%u plist_memory=%s plist_capacity=%u free_internal=%u largest_internal=%u free_psram=%u",
+             address.ss_family == AF_INET6 ? "ipv6" : "ipv4",
              (unsigned)server->port,
              server->state_in_psram ? "psram" : "internal",
              (unsigned)sizeof(*server),

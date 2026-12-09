@@ -20,7 +20,14 @@ uint16_t mux_seq,mux_ack;
 uint32_t tcp_seq,tcp_ack;
 uint8_t *buffer;
 size_t buffered;
-struct Packet { size_t size; uint8_t bytes[tx_capacity]; } queue[8];
+struct Packet { size_t size; uint8_t bytes[tx_capacity]; };
+#if CONFIG_BOARD_M5STACK_COREP4X
+// C6 networking shares the small internal heap. These packets are CPU-only;
+// USB transfers copy their contents into separate DMA-capable buffers.
+Packet *queue;
+#else
+Packet queue[8];
+#endif
 unsigned head,tail,count;
 int64_t deadline;
 lockdown::QueryTypeReply lockdown_reply;
@@ -176,11 +183,22 @@ esp_err_t usbmux_start(usb_host_client_handle_t c,usb_device_handle_t d) {
         pos+=it[0];
     }
     if (in_count!=1 || out_count!=1) return ESP_ERR_NOT_FOUND;
-    err=usb_host_interface_claim(c,d,interface_number,0); if (err!=ESP_OK) return err;
+    err=usb_host_interface_claim(c,d,interface_number,0);
+    if (err!=ESP_OK) {
+        ESP_LOGE(tag,"claim interface=%u failed: %s; DMA free=%u largest=%u",interface_number,esp_err_to_name(err),
+                 unsigned(heap_caps_get_free_size(MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL)),
+                 unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_DMA|MALLOC_CAP_INTERNAL)));
+        return err;
+    }
     client=c; device=d;
     err=usb_host_transfer_alloc(4096,0,&rx);
+    if(err!=ESP_OK) ESP_LOGE(tag,"RX DMA allocation failed: %s",esp_err_to_name(err));
     if (err==ESP_OK) err=usb_host_transfer_alloc(tx_capacity,0,&tx);
     buffer=static_cast<uint8_t *>(heap_caps_malloc(max_frame+4096,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+#if CONFIG_BOARD_M5STACK_COREP4X
+    queue=static_cast<Packet *>(heap_caps_malloc(8*sizeof(Packet),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    if(!queue) err=ESP_ERR_NO_MEM;
+#endif
     if (err!=ESP_OK || !buffer) { usbmux_release(); return ESP_ERR_NO_MEM; }
     mux_channels_transport(true);
     connected=true; failed=false; version_ok=tcp_connected=optional_padding=false;
@@ -234,6 +252,9 @@ void usbmux_release() {
     if (tx) usb_host_transfer_free(tx);
     rx=tx=nullptr;
     free(buffer); buffer=nullptr;
+#if CONFIG_BOARD_M5STACK_COREP4X
+    free(queue); queue=nullptr;
+#endif
     if (device) usb_host_interface_release(client,device,interface_number);
     device=nullptr; connected=false;
 }

@@ -1,0 +1,42 @@
+[
+  {
+    "mode": "idle",
+    "name": "机器人待机",
+    "file": "stackchan_idle.shortcut",
+    "endpoint": "http://stackchan.local/api/stackchan/mode",
+    "sha256": "625cd3b9d37448251b1a2a7eb25ebcbd2e9294dc0c59e9be31dd9cb6355819ba",
+    "unsigned_sha256": "686b003d39f886ca20b84ac774725c06f9629825713669dec0f0674977fcca45"
+  },
+  {
+    "mode": "dance",
+    "name": "机器人跳舞",
+    "file": "stackchan_dance.shortcut",
+    "endpoint": "http://stackchan.local/api/stackchan/mode",
+    "sha256": "9ea7546cb6fef5c86bc39ded3cf14a38014ed8d2bafd821ed65d4eca34b6f0d8",
+    "unsigned_sha256": "78fb849bab8ad9ceccb2b8fd4e197865a6eb40e2568d710033de84298942ab56"
+  },
+  {
+    "mode": "night",
+    "name": "机器人小夜灯",
+    "file": "stackchan_night.shortcut",
+    "endpoint": "http://stackchan.local/api/stackchan/mode",
+    "sha256": "1d026224ae6e502f674ecacc1e426dd39f1e758798cd62cb6837d9b20824523f",
+    "unsigned_sha256": "1bc4e133d29402ccdfb43cfe16576b9de5140441e9cc962cbb253ac439c0bacd"
+  },
+  {
+    "mode": "alert",
+    "name": "机器人预警",
+    "file": "stackchan_alert.shortcut",
+    "endpoint": "http://stackchan.local/api/stackchan/mode",
+    "sha256": "7dea3ec7d327111206cc6d20578eaae6c0a551367c60579b478fa40cc342c726",
+    "unsigned_sha256": "9eb7362eee34d283d487c17b3661598e274ce87f1ca1e34c39c07a03b8a1a388"
+  },
+  {
+    "mode": "stop",
+    "name": "机器人停止",
+    "file": "stackchan_stop.shortcut",
+    "endpoint": "http://stackchan.local/api/stackchan/mode",
+    "sha256": "918190e41a653259de35fcc6c324dde3d927b9302311ccac577591de9c807ea6",
+    "unsigned_sha256": "54f50ca0aab81141aebab15359c3cf53dd30446301dd8403d2d4b2e13df86a14"
+  }
+]

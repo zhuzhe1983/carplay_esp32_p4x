@@ -1,7 +1,7 @@
 #include "audio_output.h"
 #include "core/pcm_buffer.h"
 #include "core/audio_resample.h"
-#include "bsp/sila_p4c5.h"
+#include "bsp/board.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -23,6 +23,13 @@
 #define DUCK_GAIN_Q8 77                  /* about 30 % */
 #define IDLE_CLOSE_BLOCKS 300u           /* close the codecs after 3 s of nothing */
 #define STATS_BLOCKS 300u
+#if CONFIG_BOARD_M5STACK_COREP4X
+/* Feed the 10 ms I2S deadline before the CPU-heavy receive/decrypt task (9).
+ * Codec writes/reads block on DMA and leave the USB/network owners runnable. */
+#define PLAYBACK_PRIORITY 11
+#else
+#define PLAYBACK_PRIORITY 6
+#endif
 
 typedef struct {
     cp_pcm pcm;
@@ -83,7 +90,8 @@ static void close_codecs(void)
 
 static bool wanted_locked(void)
 {
-    return lanes[0].active || lanes[1].active || mic_users > 0;
+    for(unsigned i=0;i<TAB5_AUDIO_LANES;++i) if(lanes[i].active) return true;
+    return mic_users > 0;
 }
 
 /* Reads one lane's next 10 ms and converts it to 48 kHz stereo. Reading one
@@ -138,7 +146,7 @@ static void worker(void *arg)
             const bool have = render_lane(&lanes[i], pcm, lane_block);
             xSemaphoreGive(lock);
             if (!have) continue;
-            const int32_t gain = (i == 0 && ducked) ? DUCK_GAIN_Q8 : 256;
+            const int32_t gain = (i != 1 && ducked) ? DUCK_GAIN_Q8 : 256;
             for (unsigned k = 0; k < CP_AUDIO_BLOCK_FRAMES * 2u; ++k) mix[k] += lane_block[k] * gain;
         }
         for (unsigned k = 0; k < CP_AUDIO_BLOCK_FRAMES * 2u; ++k) {
@@ -198,7 +206,7 @@ esp_err_t tab5_audio_init(void)
     }
     /* Bring up the real duplex codec before advertising a ready receiver. The
      * worker outputs silence and closes it after three idle seconds. */
-    if (ok && open_codecs() == ESP_OK && xTaskCreate(worker, "pcm_play", 6144, NULL, 6, NULL) == pdPASS) return ESP_OK;
+    if (ok && open_codecs() == ESP_OK && xTaskCreate(worker, "pcm_play", 6144, NULL, PLAYBACK_PRIORITY, NULL) == pdPASS) return ESP_OK;
     ESP_LOGE(TAG, "init failed");
     return ESP_ERR_NO_MEM;
 }

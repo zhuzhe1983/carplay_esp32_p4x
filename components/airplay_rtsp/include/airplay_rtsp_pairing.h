@@ -58,3 +58,8 @@ airplay_pair_verify_result_t airplay_rtsp_pairing_derive_stream_input_key(
     uint8_t input_key[AIRPLAY_PAIR_VERIFY_KEY_BYTES]);
 
 void airplay_rtsp_pairing_destroy(airplay_rtsp_pairing_t *session);
+
+airplay_pair_verify_result_t airplay_rtsp_pairing_derive_data_stream_keys(
+    const airplay_rtsp_pairing_t *session,const char *seed,size_t seed_len,
+    uint8_t output_key[AIRPLAY_PAIR_VERIFY_KEY_BYTES],
+    uint8_t input_key[AIRPLAY_PAIR_VERIFY_KEY_BYTES]);

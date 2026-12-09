@@ -1,10 +1,43 @@
-# Sila P4C5 CarPlay 适配
+# ESP32-P4 CarPlay：Sila 与 M5Stack CoreP4X
 
 将 [CarPlay-Tab5](https://github.com/sky18Dragon/CarPlay-Tab5) 的有线 CarPlay 接收端移植到峰睿擎嵌 / Sila ESP32-P4 + ESP32-C5 开发板。目标为本次已连接的 **P4 v3.2、16 MiB Flash、32 MiB PSRAM、6.2 寸 AXS15260D**。
 
+支持两种独立板型；默认构建仍为 Sila：
+
+| 板型 | CarPlay | 附加功能 |
+| --- | --- | --- |
+| Sila ESP32-P4/C5 | 有线 | 6.2 寸宽屏、触摸、设备端设置 |
+| M5Stack CoreP4X | 有线／无线 | 方屏、StackChan Body 场景、网页及 Siri 快捷指令 |
+
+## CoreP4X 1.1.0：无线 CarPlay
+
+无线模式需要 **CoreP4X + M5Stack C6 AddOn + CSR8510 USB 经典蓝牙适配器**。
+已实测的硬件为 **VCK V-BTD05，CSR8510，蓝牙 4.0 + EDR + LE**，插入 CoreP4X USB-A Host：
+[适配器商品页](https://www.vck.com.cn/?list_6/67.html)。蓝牙负责配对和会话引导，C6 的 2.4 GHz Wi-Fi 传输画面与声音。
+无线画面、触摸操作和扬声器音乐播放已实测，用户确认音质正常。BCM20702 仍待适配。
+
+在 iPhone 蓝牙设置中选择 **CoreP4X CarPlay**，核对两端数字并确认，允许 CarPlay 后连接。
+同一固件保留有线模式及可选的 StackChan Body 场景；网页和 Siri HTTP 指令可复用设备热点。
+热点 **Carplay-Core-P4X / 12345678**，控制页 **http://stackchan.local/** 或 **http://192.168.4.1/**。
+当前是单屏 CarPlay，未提供 Ultra 原生仪表或多屏显示。
+
+- [CoreP4X 1.1.0 固件与对应源码](https://github.com/zhuzhe1983/sila_esp32p4xc5_carplay/releases/tag/corep4x-v1.1.0)
+- [烧录、无线配对和硬件要求](docs/releases/corep4x-v1.1.0.md)
+- [CoreP4X / StackChan 说明](docs/corep4x-stackchan.md) · [无线实现与验证记录](docs/corep4x-wireless-carplay.md)
+
+CoreP4X 构建：
+
+```sh
+source /path/to/esp-idf-v5.5.3/export.sh
+python3 scripts/fetch_openh264.py
+./scripts/build.sh --board corep4x --software-auth
+```
+
+## Sila P4C5 状态
+
 硬件详情见厂商的 [ESP32-P4 + ESP32-C5 开发板介绍](https://www.wanglinfeng.fun/products/esp32p4.html)。本文 Flash 容量和引脚配置以本次实测的 6.2 寸板卡为准，不代表其他硬件版本已验证。
 
-已在 iPhone 16 / iOS 26.6、OTG 转接接线下完成 USB 枚举、手机信任、TLS、iAP2 认证和 AirPlay 配对，进入 `Streaming`，真实 890×240 视频持续解码并提交到屏幕。用户已确认 CarPlay 画面显示和触摸正常。已修复宽屏比例更新后 HID 触摸范围未同步、导致媒体启动报错及后续超时的问题。**扬声器听感、麦克风、通话和重连仍需分别确认。** 无线 CarPlay 尚未实现，详见[无线可行性评估](docs/wireless-carplay.md)。
+已在 iPhone 16 / iOS 26.6、OTG 转接接线下完成 USB 枚举、手机信任、TLS、iAP2 认证和 AirPlay 配对，进入 `Streaming`，真实 890×240 视频持续解码并提交到屏幕。用户已确认 CarPlay 画面显示和触摸正常。已修复宽屏比例更新后 HID 触摸范围未同步、导致媒体启动报错及后续超时的问题。**Sila 的扬声器听感、麦克风、通话和重连仍需分别确认。** Sila 无线 CarPlay 尚未实现，详见[无线可行性评估](docs/wireless-carplay.md)。
 
 ## 项目来源与致谢
 
@@ -12,7 +45,7 @@
 
 同时感谢上游所引用的 Carplay-S3 / DiPlay 贡献者、Cisco OpenH264，以及提供 AXS15260 驱动的厂商开源项目。原有版权和许可证声明均予保留，详细来源见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；Tab5 原始说明保存在 [docs/UPSTREAM-README.md](docs/UPSTREAM-README.md)。
 
-## 硬件与改动
+## Sila P4C5 硬件与改动
 
 | 部分 | 本板配置 |
 | --- | --- |

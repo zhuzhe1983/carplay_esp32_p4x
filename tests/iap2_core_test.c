@@ -312,6 +312,21 @@ int main(void)
     iap2_core_feed(core, frame, frame_len, 702);
     assert(iap2_core_state(core) == IAP2_CORE_DEAD);
 
+    /* Wireless profiles expose only control/session-version2. The reliable
+       tunnel starts SYN immediately, while RFCOMM still waits for the marker. */
+    const uint8_t wireless_sync[]={1,1,8,0,0x0f,0xa0,1,0xf4,4,1,10,0,2};
+    iap2_core_reset(core,"rfcomm_profile"); clear_tx(&h);
+    assert(iap2_core_set_profile(core,IAP2_PROFILE_RFCOMM));
+    assert(iap2_core_start(core,800)); assert(h.tx_len==6);
+    clear_tx(&h); iap2_core_feed(core,marker,sizeof(marker),801);
+    assert(h.tx_len==23 && !memcmp(h.tx+9,wireless_sync,sizeof(wireless_sync)));
+    assert(!iap2_core_set_profile(core,IAP2_PROFILE_WIRED));
+    iap2_core_reset(core,"airplay_profile"); clear_tx(&h);
+    assert(iap2_core_set_profile(core,IAP2_PROFILE_AIRPLAY));
+    assert(iap2_core_start(core,900));
+    assert(iap2_core_state(core)==IAP2_CORE_NEGOTIATING);
+    assert(h.tx_len==29 && !memcmp(h.tx,marker,sizeof(marker)));
+    assert(!memcmp(h.tx+15,wireless_sync,sizeof(wireless_sync)));
     iap2_core_destroy(core);
     puts("iap2_core host test passed");
     return 0;

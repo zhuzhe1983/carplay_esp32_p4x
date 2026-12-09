@@ -1,4 +1,15 @@
 cmake_minimum_required(VERSION 3.16)
-file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/version.txt" PROJECT_VER LIMIT_COUNT 1)
+# CoreP4X releases have their own version; keep the Sila version unchanged.
+if(CARPLAY_C6_ADDON)
+    file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/config/corep4x.version.txt" PROJECT_VER LIMIT_COUNT 1)
+else()
+    file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/version.txt" PROJECT_VER LIMIT_COUNT 1)
+endif()
+# C6 dependencies are discovered only for the CoreP4X build.
+if(CARPLAY_C6_ADDON)
+    list(APPEND EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/board_components/corep4x_network")
+else()
+    list(APPEND EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/board_components/stubs/corep4x_network")
+endif()
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(carplay_tab5)

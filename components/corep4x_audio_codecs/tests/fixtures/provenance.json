@@ -1,0 +1,187 @@
+{
+  "signal": "Synthetic 1 kHz sine; no captured or user audio",
+  "aac_generator": "ffmpeg version 9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+  "opus_generator": "libopus 1.6.1",
+  "cases": [
+    {
+      "name": "aac_44100_0.bin",
+      "codec": "AAC-LC raw AU",
+      "rate": 44100,
+      "channels": 2,
+      "samples_per_channel": 1024,
+      "bytes": 330,
+      "sha256": "b841a29a9894b384726356bdd2bc757cbeb8d3ecf237e68d8f7187f97038e871"
+    },
+    {
+      "name": "aac_44100_1.bin",
+      "codec": "AAC-LC raw AU",
+      "rate": 44100,
+      "channels": 2,
+      "samples_per_channel": 1024,
+      "bytes": 417,
+      "sha256": "747e96684cc009a6dd6e7a807a39d92ab22c272999165eba270fd52755293cfa"
+    },
+    {
+      "name": "aac_44100_2.bin",
+      "codec": "AAC-LC raw AU",
+      "rate": 44100,
+      "channels": 2,
+      "samples_per_channel": 1024,
+      "bytes": 320,
+      "sha256": "afba1f6b272fd68d8283c854bb7b9a14ca277ed078f61a59951ed5aa7b09d32e"
+    },
+    {
+      "name": "aac_44100_3.bin",
+      "codec": "AAC-LC raw AU",
+      "rate": 44100,
+      "channels": 2,
+      "samples_per_channel": 1024,
+      "bytes": 353,
+      "sha256": "422725fb0a33b02539b02b528c60f05fb56a09538c9d8d62460ff123a3f6bcbc"
+    },
+    {
+      "name": "aac_48000_0.bin",
+      "codec": "AAC-LC raw AU",
+      "rate": 48000,
+      "channels": 2,
+      "samples_per_channel": 1024,
+      "bytes": 284,
+      "sha256": "1472d83eaeaad504bf0f2c18a4f95e8d1ce252c1aa678eb8c66eefed4bfde0f0"
+    },
+    {
+      "name": "aac_48000_1.bin",
+      "codec": "AAC-LC raw AU",
+      "rate": 48000,
+      "channels": 2,
+      "samples_per_channel": 1024,
+      "bytes": 363,
+      "sha256": "5f3d8e4fbf9ffaa8585dc0f5f216b3692f0a975a14d875ffed99bd7ecdd72aee"
+    },
+    {
+      "name": "aac_48000_2.bin",
+      "codec": "AAC-LC raw AU",
+      "rate": 48000,
+      "channels": 2,
+      "samples_per_channel": 1024,
+      "bytes": 305,
+      "sha256": "53a52184a24ebd3772f5bd7cbc0f3cede98fc9dbed045834e02090b8107fb652"
+    },
+    {
+      "name": "aac_48000_3.bin",
+      "codec": "AAC-LC raw AU",
+      "rate": 48000,
+      "channels": 2,
+      "samples_per_channel": 1024,
+      "bytes": 310,
+      "sha256": "c4e8cde22b170b01c7505cf140dcfb59db4225dc520cc3fa162354ef81c1b625"
+    },
+    {
+      "name": "opus_8000_0.bin",
+      "codec": "RFC6716 Opus packet",
+      "rate": 8000,
+      "channels": 1,
+      "samples_per_channel": 160,
+      "bytes": 120,
+      "sha256": "d7f103d6db6c97b83f5a5544057326fb65f91e900662fc326cdaa1dcd0c07ab3"
+    },
+    {
+      "name": "opus_8000_1.bin",
+      "codec": "RFC6716 Opus packet",
+      "rate": 8000,
+      "channels": 1,
+      "samples_per_channel": 160,
+      "bytes": 120,
+      "sha256": "8b21fdcd171d60aeb494884469ab97c68e3b80b8cd7f6a9ed0b3a9b801301692"
+    },
+    {
+      "name": "opus_8000_2.bin",
+      "codec": "RFC6716 Opus packet",
+      "rate": 8000,
+      "channels": 1,
+      "samples_per_channel": 160,
+      "bytes": 120,
+      "sha256": "66879ab4f823422a74b8c7c7a43a9b31f83991ee10239fab2971d2bd04713ea2"
+    },
+    {
+      "name": "opus_16000_0.bin",
+      "codec": "RFC6716 Opus packet",
+      "rate": 16000,
+      "channels": 1,
+      "samples_per_channel": 320,
+      "bytes": 120,
+      "sha256": "75f451720276a0dd218c702146572b3e92201f2e3d21e029058ffd31f7f081ff"
+    },
+    {
+      "name": "opus_16000_1.bin",
+      "codec": "RFC6716 Opus packet",
+      "rate": 16000,
+      "channels": 1,
+      "samples_per_channel": 320,
+      "bytes": 120,
+      "sha256": "b3903aa273831cb986203d815cf58c1215908c5d3e1d990dc655f163e15e842f"
+    },
+    {
+      "name": "opus_16000_2.bin",
+      "codec": "RFC6716 Opus packet",
+      "rate": 16000,
+      "channels": 1,
+      "samples_per_channel": 320,
+      "bytes": 120,
+      "sha256": "046554d2d136e90cd3920394e98b525d38e1bf61acf52ce6d2d4c5f9a6148457"
+    },
+    {
+      "name": "opus_24000_0.bin",
+      "codec": "RFC6716 Opus packet",
+      "rate": 24000,
+      "channels": 1,
+      "samples_per_channel": 480,
+      "bytes": 120,
+      "sha256": "c144c5871d616903e2ac43059b98a2aa1bc267626fe87a9e4eecb562c44fb241"
+    },
+    {
+      "name": "opus_24000_1.bin",
+      "codec": "RFC6716 Opus packet",
+      "rate": 24000,
+      "channels": 1,
+      "samples_per_channel": 480,
+      "bytes": 120,
+      "sha256": "a096c7824454d56f20c95fad716b83ddd1715111f41b6194f68d50638bb64ee9"
+    },
+    {
+      "name": "opus_24000_2.bin",
+      "codec": "RFC6716 Opus packet",
+      "rate": 24000,
+      "channels": 1,
+      "samples_per_channel": 480,
+      "bytes": 120,
+      "sha256": "3c4fcd68baed2454c825157c38a833052ec7c9e979ad97da953e4cbd33135ed9"
+    },
+    {
+      "name": "opus_48000_0.bin",
+      "codec": "RFC6716 Opus packet",
+      "rate": 48000,
+      "channels": 1,
+      "samples_per_channel": 960,
+      "bytes": 120,
+      "sha256": "c1c34edb6493d18380428c0f1890b3957aa65e489aa82ac41ab7fb45561a8658"
+    },
+    {
+      "name": "opus_48000_1.bin",
+      "codec": "RFC6716 Opus packet",
+      "rate": 48000,
+      "channels": 1,
+      "samples_per_channel": 960,
+      "bytes": 120,
+      "sha256": "9de005152d2dec21c5ec4a711f225d1a661f0c1177e127121d62efc9752e8052"
+    },
+    {
+      "name": "opus_48000_2.bin",
+      "codec": "RFC6716 Opus packet",
+      "rate": 48000,
+      "channels": 1,
+      "samples_per_channel": 960,
+      "bytes": 120,
+      "sha256": "7be48c5ce27cb9730dcb9b175c5f4d9e550753b733e00a7a972e0c351660b344"
+    }
+  ]
+}

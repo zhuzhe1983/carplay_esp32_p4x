@@ -15,6 +15,7 @@
 #include "lwip/tcp.h"
 #include "mbedtls/platform_util.h"
 #include "net_port.h"
+#include "net_port_address.h"
 
 #define EVENT_RX_CHUNK_BYTES 1200U
 
@@ -123,7 +124,11 @@ esp_err_t airplay_event_port_start(const airplay_event_port_config_t *config,
         return control_result;
     }
 
-    int listener_fd = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP);
+    struct sockaddr_storage address;
+    socklen_t address_len;
+    if (!net_port_local_address_native(&address, &address_len, AF_UNSPEC, 0))
+        return ESP_ERR_INVALID_STATE;
+    int listener_fd = socket(address.ss_family, SOCK_STREAM, IPPROTO_TCP);
     if (listener_fd < 0) {
         ESP_LOGE(TAG, "event_listener=socket_failed errno=%d free_internal=%u largest_internal=%u",
                  errno,
@@ -140,9 +145,7 @@ esp_err_t airplay_event_port_start(const airplay_event_port_config_t *config,
     int reuse = 1;
     (void)setsockopt(listener_fd, SOL_SOCKET, SO_REUSEADDR,
                      &reuse, sizeof(reuse));
-    struct sockaddr_in6 address;
-    if (!net_port_local_address(&address, 0)) { close(listener_fd); return ESP_ERR_INVALID_STATE; }
-    if (bind(listener_fd, (struct sockaddr *)&address, sizeof(address)) != 0) {
+    if (bind(listener_fd, (struct sockaddr *)&address, address_len) != 0) {
         close(listener_fd); return ESP_FAIL;
     }
     if (listen(listener_fd, 1) != 0) {
@@ -151,13 +154,15 @@ esp_err_t airplay_event_port_start(const airplay_event_port_config_t *config,
         ESP_LOGE(TAG, "event_listener=listen_failed errno=%d", socket_errno);
         return ESP_FAIL;
     }
-    socklen_t address_len = sizeof(address);
+    address_len = sizeof(address);
     if (getsockname(listener_fd, (struct sockaddr *)&address,
-                    &address_len) != 0 || address.sin6_port == 0U) {
+                    &address_len) != 0 ||
+        !net_port_address_valid(&address, address_len) ||
+        net_port_address_port(&address) == 0U) {
         int socket_errno = errno;
         close(listener_fd);
         ESP_LOGE(TAG, "event_listener=getsockname_failed errno=%d port=%u",
-                 socket_errno, (unsigned)ntohs(address.sin6_port));
+                 socket_errno, (unsigned)net_port_address_port(&address));
         return ESP_FAIL;
     }
 
@@ -170,7 +175,7 @@ esp_err_t airplay_event_port_start(const airplay_event_port_config_t *config,
     }
     port->listener_fd = listener_fd;
     port->client_fd = -1;
-    port->port = ntohs(address.sin6_port);
+    port->port = net_port_address_port(&address);
     port->state_in_psram = state_in_psram;
     memcpy(&port->keys, &config->keys, sizeof(port->keys));
     port->stream_id = config->stream_id;
@@ -178,7 +183,8 @@ esp_err_t airplay_event_port_start(const airplay_event_port_config_t *config,
     port->on_state = config->on_state;
     port->context = config->context;
     *out_port = port;
-    ESP_LOGI(TAG, "event_listener=ready ipv6 port=%u state_memory=%s state_bytes=%u mode=rtsp_poll free_internal=%u largest_internal=%u free_psram=%u",
+    ESP_LOGI(TAG, "event_listener=ready %s port=%u state_memory=%s state_bytes=%u mode=rtsp_poll free_internal=%u largest_internal=%u free_psram=%u",
+             address.ss_family == AF_INET6 ? "ipv6" : "ipv4",
              (unsigned)port->port,
              port->state_in_psram ? "psram" : "internal",
              (unsigned)sizeof(*port),
@@ -205,7 +211,7 @@ void airplay_event_port_poll(airplay_event_port_t *port)
     if (port == NULL || port->failed) return;
 
     if (port->client_fd < 0) {
-        struct sockaddr_in6 peer_address;
+        struct sockaddr_storage peer_address = {0};
         socklen_t peer_address_len = sizeof(peer_address);
         int client_fd = accept(port->listener_fd,
                                (struct sockaddr *)&peer_address,
@@ -213,6 +219,10 @@ void airplay_event_port_poll(airplay_event_port_t *port)
         if (client_fd < 0) {
             if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) return;
             fail_event_port(port, "accept");
+            return;
+        }
+        if (!net_port_address_valid(&peer_address, peer_address_len)) {
+            close(client_fd);
             return;
         }
         int no_delay = 1;
@@ -235,8 +245,8 @@ void airplay_event_port_poll(airplay_event_port_t *port)
             return;
         }
         ESP_LOGI(TAG, "event_connected peer=%s:%u stream_id=%" PRIu32,
-                 "NCM IPv6",
-                 (unsigned)ntohs(peer_address.sin6_port), port->stream_id);
+                 peer_address.ss_family == AF_INET6 ? "NCM IPv6" : "Wi-Fi IPv4",
+                 (unsigned)net_port_address_port(&peer_address), port->stream_id);
         notify_state(port, true);
         return;
     }

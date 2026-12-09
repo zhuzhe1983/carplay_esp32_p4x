@@ -6,10 +6,10 @@
 extern "C" {
 #endif
 
-/* Turns on battery charging and logs the battery state once. */
+/* Read the selected board's PMIC without changing charging or power policy. */
 esp_err_t tab5_power_init(void);
 
-/* Logs charge-enable, charge status and battery voltage. */
+/* Log the available PMIC status or battery voltage. */
 void tab5_power_log(void);
 
 #ifdef __cplusplus

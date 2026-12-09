@@ -16,6 +16,7 @@
 
 #include "airplay_command_plist.h"
 #include "airplay_hid_plist.h"
+#include "airplay_iap_event.h"
 #include "airplay_control_stream.h"
 #include "airplay_control_memory.h"
 #include "freertos/FreeRTOS.h"
@@ -35,6 +36,7 @@ typedef struct {
     airplay_control_cipher_t *cipher;
     airplay_control_stream_t *stream;
     uint8_t *plaintext_scratch;
+    uint8_t *iap_tx_scratch;
 } airplay_control_session_t;
 
 static SemaphoreHandle_t s_session_mutex;
@@ -53,6 +55,10 @@ static void destroy_session(airplay_control_session_t *session)
         mbedtls_platform_zeroize(session->plaintext_scratch,
                                  AIRPLAY_CONTROL_CIPHER_MAX_FRAME_BYTES);
         free(session->plaintext_scratch);
+    }
+    if (session->iap_tx_scratch != NULL) {
+        mbedtls_platform_zeroize(session->iap_tx_scratch,AIRPLAY_IAP_EVENT_MAX_PLAINTEXT);
+        free(session->iap_tx_scratch);
     }
     mbedtls_platform_zeroize(session, sizeof(*session));
     free(session);
@@ -131,17 +137,26 @@ static esp_err_t send_plaintext_locked(airplay_control_session_t *session,
 {
     uint8_t frame[AIRPLAY_CONTROL_MAX_PLAINTEXT +
                   AIRPLAY_CONTROL_CIPHER_OVERHEAD_BYTES];
-    size_t frame_len = 0U;
-    airplay_control_cipher_result_t cipher_result = airplay_control_cipher_encrypt(
-        session->cipher, plaintext, plaintext_len, frame, sizeof(frame),
-        &frame_len);
-    if (cipher_result != AIRPLAY_CONTROL_CIPHER_OK) {
-        mbedtls_platform_zeroize(frame, sizeof(frame));
-        return ESP_FAIL;
-    }
-    bool written = session->write_cb(frame, frame_len, session->context);
-    mbedtls_platform_zeroize(frame, sizeof(frame));
-    return written ? ESP_OK : ESP_FAIL;
+    /* Record segmentation is independent from RTSP message boundaries. Keep
+     * the existing small frame scratch, cipher and nonce sequence for HID,
+     * keyframe, ACK and iAP messages; callers own invalidation on failure. */
+    size_t offset=0U;
+    do {
+        size_t chunk=plaintext_len-offset;
+        if (chunk>AIRPLAY_CONTROL_MAX_PLAINTEXT) chunk=AIRPLAY_CONTROL_MAX_PLAINTEXT;
+        size_t frame_len=0U;
+        airplay_control_cipher_result_t cipher_result=airplay_control_cipher_encrypt(
+            session->cipher,plaintext==NULL?NULL:plaintext+offset,chunk,
+            frame,sizeof(frame),&frame_len);
+        if (cipher_result!=AIRPLAY_CONTROL_CIPHER_OK) {
+            mbedtls_platform_zeroize(frame,sizeof(frame)); return ESP_FAIL;
+        }
+        bool written=session->write_cb(frame,frame_len,session->context);
+        mbedtls_platform_zeroize(frame,sizeof(frame));
+        if (!written) return ESP_FAIL;
+        offset+=chunk;
+    } while (offset<plaintext_len);
+    return ESP_OK;
 }
 
 static bool send_event_ack(const airplay_rtsp_request_t *request,
@@ -378,4 +393,36 @@ bool airplay_control_port_send_hid_report(uint32_t uid,const uint8_t *p,size_t n
 }
 bool airplay_control_port_send_hid_for_epoch(uint32_t epoch,uint32_t uid,const uint8_t *p,size_t n) {
     return epoch && send_hid_for_epoch(epoch,uid,p,n,NULL);
+}
+
+bool airplay_control_port_send_iap_for_epoch(uint32_t epoch,const uint8_t *data,size_t size)
+{
+    if (!epoch || data==NULL || size==0U || size>AIRPLAY_IAP_EVENT_MAX_DATA_BYTES ||
+        s_session_mutex==NULL) return false;
+    bool sent=false;
+    (void)xSemaphoreTake(s_session_mutex,portMAX_DELAY);
+    airplay_control_session_t *session=s_session;
+    if (session==NULL || epoch!=airplay_control_port_hid_epoch()) goto done;
+    /* Separate TX storage: RX plaintext remains live during event callbacks.
+     * Allocate only for an epoch-valid iAP sender, never a multi-KiB stack array. */
+    if (session->iap_tx_scratch==NULL) {
+        session->iap_tx_scratch=airplay_control_calloc(AIRPLAY_IAP_EVENT_MAX_PLAINTEXT,1U);
+        if (session->iap_tx_scratch==NULL) goto done;
+    }
+    ++session->cseq;
+    if (session->cseq==0U) session->cseq=1U;
+    size_t plaintext_len=0U;
+    if (!airplay_iap_event_build_command(session->stream_id,session->cseq,data,size,
+            session->iap_tx_scratch,AIRPLAY_IAP_EVENT_MAX_PLAINTEXT,&plaintext_len)) goto detach;
+    sent=send_plaintext_locked(session,session->iap_tx_scratch,plaintext_len)==ESP_OK;
+    mbedtls_platform_zeroize(session->iap_tx_scratch,AIRPLAY_IAP_EVENT_MAX_PLAINTEXT);
+    if (sent) goto done;
+detach:
+    s_session=NULL;
+    __atomic_store_n(&s_hid_epoch,0,__ATOMIC_RELEASE);
+    s_keyframe_request_tick_valid=false;
+    destroy_session(session);
+done:
+    (void)xSemaphoreGive(s_session_mutex);
+    return sent;
 }

@@ -638,6 +638,31 @@ airplay_pair_verify_result_t airplay_pair_verify_derive_stream_input_key(
                              "DataStream-Input-Encryption-Key", input_key);
 }
 
+airplay_pair_verify_result_t airplay_pair_verify_derive_data_stream_keys(
+    const airplay_pair_verify_t *session,const char *seed,size_t seed_len,
+    uint8_t output_key[AIRPLAY_PAIR_VERIFY_KEY_BYTES],
+    uint8_t input_key[AIRPLAY_PAIR_VERIFY_KEY_BYTES])
+{
+    if(output_key) memset(output_key,0,AIRPLAY_PAIR_VERIFY_KEY_BYTES);
+    if(input_key) memset(input_key,0,AIRPLAY_PAIR_VERIFY_KEY_BYTES);
+    if(!session || !seed || seed_len>128 || memchr(seed,0,seed_len) || !output_key || !input_key || output_key==input_key)
+        return AIRPLAY_PAIR_VERIFY_INVALID_ARGUMENT;
+    if(session->state!=PV_SESSION_COMPLETE) return AIRPLAY_PAIR_VERIFY_STATE_ERROR;
+    static const char prefix[]="DataStream-Salt";
+    uint8_t salt[sizeof(prefix)-1+128];
+    memcpy(salt,prefix,sizeof(prefix)-1); memcpy(salt+sizeof(prefix)-1,seed,seed_len);
+    const char *labels[]={"DataStream-Output-Encryption-Key","DataStream-Input-Encryption-Key"};
+    uint8_t *keys[]={output_key,input_key};
+    const mbedtls_md_info_t *sha512=mbedtls_md_info_from_type(MBEDTLS_MD_SHA512);
+    int rc=sha512?0:-1;
+    for(unsigned i=0;i<2 && !rc;++i)
+        rc=mbedtls_hkdf(sha512,salt,sizeof(prefix)-1+seed_len,session->shared_secret,sizeof(session->shared_secret),
+            (const uint8_t *)labels[i],strlen(labels[i]),keys[i],AIRPLAY_PAIR_VERIFY_KEY_BYTES);
+    scrub(salt,sizeof(salt));
+    if(rc) { scrub(output_key,AIRPLAY_PAIR_VERIFY_KEY_BYTES); scrub(input_key,AIRPLAY_PAIR_VERIFY_KEY_BYTES); return AIRPLAY_PAIR_VERIFY_CRYPTO_FAILED; }
+    return AIRPLAY_PAIR_VERIFY_OK;
+}
+
 void airplay_pair_verify_destroy(airplay_pair_verify_t *session)
 {
     if (session == NULL) return;

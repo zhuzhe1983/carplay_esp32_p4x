@@ -683,10 +683,11 @@ airplay_bplist_result_t airplay_bplist_build_streams_response(
         unsigned root=used++;
         objects[2].references[i]=root;
         objects[root].kind=BPLIST_WRITE_DICTIONARY;
-        unsigned fields=streams[i].control_port?4:2;
+        unsigned fields=streams[i].type==130?3:streams[i].control_port?4:2;
         objects[root].reference_count=fields*2;
         const char *keys[]={"type","dataPort","controlPort","streamConnectionID"};
         uint64_t values[]={streams[i].type,streams[i].data_port,streams[i].control_port,streams[i].connection_id};
+        if(streams[i].type==130) { keys[2]="streamID"; values[2]=1; }
         for (unsigned f=0;f<fields;++f) {
             objects[root].references[f]=used;
             objects[used].kind=BPLIST_WRITE_STRING; objects[used++].text=keys[f];

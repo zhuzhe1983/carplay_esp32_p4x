@@ -28,6 +28,10 @@ iap2_core_t *iap2_core_create(iap2_core_tx_cb_t tx_cb,
                               iap2_core_message_cb_t message_cb,
                               iap2_core_state_cb_t state_cb,
                               void *context);
+typedef enum { IAP2_PROFILE_WIRED, IAP2_PROFILE_RFCOMM, IAP2_PROFILE_AIRPLAY } iap2_core_profile_t;
+/* Configure only in IDLE. Wireless uses control session v2 without EA/file
+ * services; the default retains the existing wired profile. */
+bool iap2_core_set_profile(iap2_core_t *core, iap2_core_profile_t profile);
 void iap2_core_destroy(iap2_core_t *core);
 void iap2_core_reset(iap2_core_t *core, const char *reason);
 bool iap2_core_start(iap2_core_t *core, uint64_t now_ms);
